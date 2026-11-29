@@ -10,4 +10,10 @@ int main() {
  assert(s.getConfig().ww()==200 && s.getConfig().cw()==200 && !s.getConfig().primaryKelvin);
  s.setPrimaryRGB(0,0,0,true); assert(!s.getConfig().ww() && !s.getConfig().cw() && !s.getConfig().primaryKelvin);
  s.setPrimaryColor(1,2,3,0,0); assert(!s.getConfig().cw());
+ VirtualStrip rgbw(2, ColorOrder::RGBW); Segment single(&rgbw,0,1);
+ single.setPrimaryColor(0,0,0,0,0);single.setPrimaryWhiteLevel(255);
+ assert(single.getConfig().ww()==255 && single.getConfig().cw()==0);
+ s.setPrimaryWhiteChannels(60,180);
+ for(int level=240;level>=0;--level) s.setPrimaryWhiteLevel(level);
+ s.setPrimaryWhiteLevel(240);assert(s.getConfig().ww()==60 && s.getConfig().cw()==180);
 }

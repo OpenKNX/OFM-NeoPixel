@@ -434,6 +434,12 @@ class Segment
     // Level is the combined native intensity (0..510); retain ratio through black.
     void setPrimaryWhiteLevel(uint16_t level)
     {
+        if (!_virtualStrip || _virtualStrip->getBytesPerLed() < 5)
+        {
+            _config.primaryRGBW = (_config.primaryRGBW & 0xffffff00u) | std::min<uint16_t>(255, level);
+            _config.primaryCW = 0;
+            return;
+        }
         const uint16_t sum = uint16_t(_config.ww()) + _config.cw();
         if (sum && (uint16_t(_config.ww()) != _primaryWhiteLastWW || uint16_t(_config.cw()) != _primaryWhiteLastCW)) _primaryWhiteShare = (uint32_t(_config.ww()) * 32768u + sum / 2) / sum;
         const uint32_t largest = std::max<uint32_t>(_primaryWhiteShare, 32768u - _primaryWhiteShare);
