@@ -413,6 +413,36 @@ class Segment
         return true;
     } // Set primary color (5-channel RGBCCT)
 
+    // RGB-only writes preserve the requested native-white target unless explicitly cleared.
+    bool setPrimaryRGB(uint8_t r, uint8_t g, uint8_t b, bool clearWhite = false)
+    {
+        const uint8_t ww = clearWhite ? 0 : _config.ww();
+        _config.primaryRGBW = (uint32_t(r) << 24) | (uint32_t(g) << 16) | (uint32_t(b) << 8) | ww;
+        if (clearWhite) { _config.primaryCW = 0; _config.primaryKelvin = 0; }
+        return true;
+    }
+
+    // Independent white channels establish a mix, not an explicit Kelvin target.
+    void setPrimaryWhiteChannels(uint8_t ww, uint8_t cw)
+    {
+        _config.primaryRGBW = (_config.primaryRGBW & 0xffffff00u) | ww;
+        _config.primaryCW = cw;
+        _config.primaryKelvin = 0;
+        if (uint16_t(ww) + cw) _primaryWhiteShare = (uint32_t(ww) * 32768u + (ww + cw) / 2) / (ww + cw);
+    }
+
+    // Level is the combined native intensity (0..510); retain ratio through black.
+    void setPrimaryWhiteLevel(uint16_t level)
+    {
+        const uint16_t sum = uint16_t(_config.ww()) + _config.cw();
+        if (sum) _primaryWhiteShare = (uint32_t(_config.ww()) * 32768u + sum / 2) / sum;
+        const uint32_t largest = std::max<uint32_t>(_primaryWhiteShare, 32768u - _primaryWhiteShare);
+        level = std::min<uint32_t>(level, 255u * 32768u / largest);
+        const uint8_t ww = (uint32_t(level) * _primaryWhiteShare + 16384u) / 32768u;
+        _config.primaryRGBW = (_config.primaryRGBW & 0xffffff00u) | ww;
+        _config.primaryCW = level - ww;
+    }
+
     inline bool setSecondaryColor(uint32_t r, uint32_t g, uint32_t b, uint32_t w)
     {
         _config.secondaryRGBW = ((uint32_t)r << 24) | ((uint32_t)g << 16) | ((uint32_t)b << 8) | (uint32_t)w;
@@ -515,6 +545,7 @@ class Segment
     bool _dirty;                      // Pixels changed?
     bool _paused;                     // Effect paused?
     LedState _ledState;               // State machine (IDLE, RUNNING, etc)
+    uint16_t _primaryWhiteShare = 16384; // warm fraction, retained at zero native intensity
     EffectConfig _config;             // Effect configuration (~40 bytes)
     EffectConfig _savedConfig;        // DIRECT-state snapshot taken before an EM started
     Effect* _savedEffect = nullptr;   // DIRECT effect pointer before the EM took over
