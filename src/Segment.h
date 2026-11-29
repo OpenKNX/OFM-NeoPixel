@@ -403,7 +403,7 @@ class Segment
         _config.primaryKelvin = 0;
         _config.primaryRGBW = ((uint32_t)r << 24) | ((uint32_t)g << 16) | ((uint32_t)b << 8) | (uint32_t)w;
         return true;
-    } // Set primary color (4-channel RGBW)
+    } // Legacy RGBW setter: resets Kelvin, retains CW. Prefer explicit RGB/full five-channel writes.
 
     inline bool setPrimaryColor(uint32_t r, uint32_t g, uint32_t b, uint32_t ww, uint32_t cw)
     {
@@ -435,12 +435,14 @@ class Segment
     void setPrimaryWhiteLevel(uint16_t level)
     {
         const uint16_t sum = uint16_t(_config.ww()) + _config.cw();
-        if (sum) _primaryWhiteShare = (uint32_t(_config.ww()) * 32768u + sum / 2) / sum;
+        if (sum && (uint16_t(_config.ww()) != _primaryWhiteLastWW || uint16_t(_config.cw()) != _primaryWhiteLastCW)) _primaryWhiteShare = (uint32_t(_config.ww()) * 32768u + sum / 2) / sum;
         const uint32_t largest = std::max<uint32_t>(_primaryWhiteShare, 32768u - _primaryWhiteShare);
         level = std::min<uint32_t>(level, 255u * 32768u / largest);
         const uint8_t ww = (uint32_t(level) * _primaryWhiteShare + 16384u) / 32768u;
         _config.primaryRGBW = (_config.primaryRGBW & 0xffffff00u) | ww;
         _config.primaryCW = level - ww;
+        _primaryWhiteLastWW = ww;
+        _primaryWhiteLastCW = _config.primaryCW;
     }
 
     inline bool setSecondaryColor(uint32_t r, uint32_t g, uint32_t b, uint32_t w)
@@ -545,6 +547,7 @@ class Segment
     bool _dirty;                      // Pixels changed?
     bool _paused;                     // Effect paused?
     LedState _ledState;               // State machine (IDLE, RUNNING, etc)
+    uint16_t _primaryWhiteLastWW = 256, _primaryWhiteLastCW = 256;
     uint16_t _primaryWhiteShare = 16384; // warm fraction, retained at zero native intensity
     EffectConfig _config;             // Effect configuration (~40 bytes)
     EffectConfig _savedConfig;        // DIRECT-state snapshot taken before an EM started
