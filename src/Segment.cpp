@@ -1,6 +1,7 @@
 #include "Segment.h"
 #include "OpenKNX.h"
 #include "effects/Effect.h"
+#include "effects/EffectPool.h"
 #include <Arduino.h>
 #include <stdlib.h>
 
@@ -647,12 +648,15 @@ void Segment::update(uint32_t deltaTime)
     // - 2D segment + effect supports 2D → update2D()
     // - All others (1D, or effect doesn't support higher dim) → update()
     //   update2D/3D default to update() so 1D effects still work on 2D segments.
+    // - Effect without 1D support on a segment without its geometry → Solid (its update() draws nothing)
     if (_geo.is3D() && _render->supports3D())
         _render->update3D(this, deltaTime);
     else if (_geo.is2D() && _render->supports2D())
         _render->update2D(this, deltaTime);
-    else
+    else if (_render->getCapabilities() & Effect::DIM_1D)
         _render->update(this, deltaTime);
+    else if (Effect* solid = EffectPool::getSolid())
+        solid->update(this, deltaTime);
 
     // Virtual strip is marked as dirty by setPixel() calls
 }
