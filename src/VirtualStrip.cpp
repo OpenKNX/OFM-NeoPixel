@@ -545,8 +545,10 @@ bool VirtualStrip::syncToPhysical()
         // Read RGB from VirtualStrip buffer, send to PhysicalStrip
         // PhysicalStrip handles ColorOrder conversion based on its hardware
         // Check if this PHYSICAL strip supports RGBW or RGBCCT
-        bool physicalIsRGBW = ProtocolHelper::hasWhiteChannel(pstrip->getColorOrder());
-        bool physicalIsRGBCCT = ProtocolHelper::hasDualWhiteChannel(pstrip->getColorOrder());
+        // The driver sends only the chip's channels: an order with white on a chip without it (GRBW on TM1914) stays RGB
+        const uint8_t chipChannels = ProtocolHelper::getChannelCount(pstrip->getProtocol());
+        bool physicalIsRGBW = ProtocolHelper::hasWhiteChannel(pstrip->getColorOrder()) && chipChannels >= 4;
+        bool physicalIsRGBCCT = ProtocolHelper::hasDualWhiteChannel(pstrip->getColorOrder()) && chipChannels >= 5;
 
         for (uint16_t i = 0; i < count; i++)
         {
