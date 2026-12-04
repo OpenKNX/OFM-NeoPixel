@@ -137,14 +137,23 @@ static const char* getProtocolName(LedProtocol protocol)
         case LedProtocol::WS2814: return "WS2814";
         case LedProtocol::TM1814: return "TM1814";
         case LedProtocol::GS8208: return "GS8208";
+        case LedProtocol::TM1829: return "TM1829";
+        case LedProtocol::TM1914: return "TM1914";
+        case LedProtocol::APA106: return "APA106";
         case LedProtocol::SK6812_RGBCCT: return "SK6812_RGBCCT";
         case LedProtocol::WS2814_RGBCCT: return "WS2814_RGBCCT";
         case LedProtocol::WS2805_RGBCCT: return "WS2805_RGBCCT";
+        case LedProtocol::UCS8903: return "UCS8903";
+        case LedProtocol::UCS8904: return "UCS8904";
+        case LedProtocol::SM16825: return "SM16825";
+        case LedProtocol::FW1906: return "FW1906";
         case LedProtocol::APA102: return "APA102";
         case LedProtocol::APA102_CLONE: return "APA102_CLONE";
         case LedProtocol::SK9822: return "SK9822";
         case LedProtocol::WS2801: return "WS2801";
         case LedProtocol::LPD8806: return "LPD8806";
+        case LedProtocol::LPD6803: return "LPD6803";
+        case LedProtocol::P9813: return "P9813";
         default: return "Unknown";
     }
 }
@@ -1375,24 +1384,7 @@ bool NeoPixel::processInfoCommand()
             if (strip)
             {
                 // Get protocol name
-                LedProtocol protocol = strip->getProtocol();
-                const char* protocolName = "Unknown";
-                switch (protocol)
-                {
-                    case LedProtocol::WS2812: protocolName = "WS2812"; break;
-                    case LedProtocol::WS2812B: protocolName = "WS2812B"; break;
-                    case LedProtocol::SK6812: protocolName = "SK6812"; break;
-                    case LedProtocol::APA102: protocolName = "APA102"; break;
-                    case LedProtocol::APA102_CLONE: protocolName = "APA102_CLONE"; break;
-                    case LedProtocol::SK9822: protocolName = "SK9822"; break;
-                    case LedProtocol::WS2801: protocolName = "WS2801"; break;
-                    case LedProtocol::LPD8806: protocolName = "LPD8806"; break;
-                    // 5-Channel protocols (RGBCCT)
-                    case LedProtocol::SK6812_RGBCCT: protocolName = "SK6812_RGBCCT"; break;
-                    case LedProtocol::WS2814_RGBCCT: protocolName = "WS2814_RGBCCT"; break;
-                    case LedProtocol::WS2805_RGBCCT: protocolName = "WS2805_RGBCCT"; break;
-                    default: protocolName = "Unknown"; break;
-                }
+                const char* protocolName = getProtocolName(strip->getProtocol());
 
                 // Get ColorOrder from PhysicalStrip
                 ColorOrder order = strip->getColorOrder();
@@ -2829,10 +2821,7 @@ bool NeoPixel::processPhysListCommand()
 #endif
 
                 // Check if SPI strip (APA102, WS2801, etc.)
-                bool isSpiStrip = (proto == LedProtocol::APA102 ||
-                                   proto == LedProtocol::SK9822 ||
-                                   proto == LedProtocol::WS2801 ||
-                                   proto == LedProtocol::LPD8806);
+                bool isSpiStrip = ProtocolHelper::isSPI(proto);
 
                 if (isSpiStrip)
                 {
@@ -4098,8 +4087,9 @@ bool NeoPixel::processEffectCommand(const std::string& args)
 
         if (!effect)
         {
-            openknx.logger.log("ERROR: Effect '" + std::string(_effArg) + "' not found!");
-            openknx.logger.log("       Use 'neo effects' to see available effects");
+            // the firmware knows only the names of built effects: an unknown name and a left-out effect look the same
+            openknx.logger.log("ERROR: Effect '" + std::string(_effArg) + "' not found or not built in this firmware!");
+            openknx.logger.log("       Use 'neo effects' to see available effects, or set it by its number (runs Solid if not built)");
             return true;
         }
 
@@ -4479,9 +4469,14 @@ bool NeoPixel::processPowerCommand(const std::string& args)
         uint8_t globalLoadPercent;
         _manager->getGlobalPowerStats(globalCurrentMa, globalLimitMa, globalLoadPercent);
 
-        openknx.logger.logWithValues("Global Limit:     %u mA (%.2f A)", globalLimitMa, globalLimitMa / 1000.0f);
+        // limiting off: the cached limit is the PowerManager default, not an ETS value, so no limit and no load
+        if (pm->isEnabled())
+            openknx.logger.logWithValues("Global Limit:     %u mA (%.2f A)", globalLimitMa, globalLimitMa / 1000.0f);
+        else
+            openknx.logger.log("Global Limit:     none (global limiting off)");
         openknx.logger.logWithValues("Global Current:   %u mA (%.2f A)", globalCurrentMa, globalCurrentMa / 1000.0f);
-        openknx.logger.logWithValues("Global Load:      %u%%", globalLoadPercent);
+        if (pm->isEnabled())
+            openknx.logger.logWithValues("Global Load:      %u%%", globalLoadPercent);
 
         // LED profile
         const char* profileName = "CUSTOM";
@@ -4570,21 +4565,7 @@ bool NeoPixel::processPowerCommand(const std::string& args)
                 float powerWatts = phys->getPowerWatts(stripCurrentMa);
 
                 // Get protocol name
-                LedProtocol protocol = phys->getProtocol();
-                const char* protocolName = "Unknown";
-                switch (protocol)
-                {
-                    case LedProtocol::WS2812:
-                    case LedProtocol::WS2812B: protocolName = "WS2812B"; break;
-                    case LedProtocol::WS2813: protocolName = "WS2813"; break;
-                    case LedProtocol::SK6812: protocolName = "SK6812"; break;
-                    case LedProtocol::APA102: protocolName = "APA102"; break;
-                    case LedProtocol::APA102_CLONE: protocolName = "APA102_CLONE"; break;
-                    case LedProtocol::SK9822: protocolName = "SK9822"; break;
-                    case LedProtocol::WS2801: protocolName = "WS2801"; break;
-                    case LedProtocol::LPD8806: protocolName = "LPD8806"; break;
-                    default: break;
-                }
+                const char* protocolName = getProtocolName(phys->getProtocol());
 
                 openknx.logger.logWithValues("Strip %u: Protocol=%-12s Pin=%2u LEDs=%3u %2uV Mode=%-10s Limit=%4u mA Current=%4u mA Load=%3u%% (%5.2f W)",
                                              i, protocolName, phys->getDataPin(), phys->getLedCount(), voltage, modeName,
