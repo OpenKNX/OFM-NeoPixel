@@ -590,7 +590,7 @@ class PowerManager
         uint32_t totalCurrent = 0;
         for (uint16_t i = 0; i < numPixels; i++)
         {
-            const uint16_t offset = i * bytesPerPixel;
+            const size_t offset = (size_t)i * bytesPerPixel;
             const uint8_t ww = (bytesPerPixel >= 4) ? pixels[offset + 3] : 0;
             const uint8_t cw = (bytesPerPixel >= 5) ? pixels[offset + 4] : 0;
             const uint32_t hw = hardwareBrightness;
@@ -612,7 +612,7 @@ class PowerManager
 
         for (uint16_t i = 0; i < numPixels; i++)
         {
-            uint16_t offset = i * bytesPerPixel;
+            size_t offset = (size_t)i * bytesPerPixel;
             uint8_t r = pixels[offset];
             uint8_t g = pixels[offset + 1];
             uint8_t b = pixels[offset + 2];
@@ -746,7 +746,7 @@ class PowerManager
         // Scale all pixel values
         for (uint16_t i = 0; i < numPixels; i++)
         {
-            uint16_t offset = i * bytesPerPixel;
+            size_t offset = (size_t)i * bytesPerPixel;
             pixels[offset] = (uint8_t)(pixels[offset] * targetScale);         // R
             pixels[offset + 1] = (uint8_t)(pixels[offset + 1] * targetScale); // G
             pixels[offset + 2] = (uint8_t)(pixels[offset + 2] * targetScale); // B
