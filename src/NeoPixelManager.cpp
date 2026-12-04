@@ -500,6 +500,7 @@ bool NeoPixelManager::removeStrip(PhysicalStrip* strip)
             for (VirtualStrip* vs : _virtualStrips)
                 if (vs) vs->detachPhysicalStrip(strip);
             _stripPowerCache.erase(strip);
+            _stripAblSlew.erase(strip);
             _physToVirtualMap.erase(strip);
             _mappingDirty = true; // force phys→virtual map rebuild on next sync
 
@@ -682,8 +683,10 @@ bool NeoPixelManager::applyOwnStripLimits()
 
         // Apply ABL if needed
         uint32_t actualCurrent = stripRequestedCurrent;
-        const float stripScale = ablScale(stripRequestedCurrent, stripLimit, threshold, autoBrLimit);
-        if (stripScale < 1.0f)
+        const float stripScale = slewStripScale(phys, ablScale(stripRequestedCurrent, stripLimit, threshold, autoBrLimit),
+                                                cfg->getAblSlewRate());
+        // A dark strip during the slew recovery has nothing to dim and must not report limiting (as the GLOBAL budget)
+        if (stripScale < 1.0f && stripRequestedCurrent > 0)
         {
             if (applyScaleToPhysicalBuffer(phys, stripScale))
             {
@@ -722,6 +725,28 @@ float NeoPixelManager::slewGlobalScale(float target)
     const float step = (float)rate * (float)dt / 100000.0f;
     _globalAblScale = (target - _globalAblScale > step) ? _globalAblScale + step : target;
     return _globalAblScale;
+}
+
+/**
+ * @brief Apply an ABL slew rate to the scale of one strip limited on its own.
+ * @note Same rule as slewGlobalScale(): a lower scale applies at once, a higher one rises by the rate in
+ *       percent per second (0 or 100 = at once).
+ */
+float NeoPixelManager::slewStripScale(PhysicalStrip* phys, float target, uint8_t rate)
+{
+    StripAblSlew& slew = _stripAblSlew[phys];
+    const uint32_t now = millis();
+    const uint32_t dt = now - slew.ms;
+    slew.ms = now;
+
+    if (target <= slew.scale || rate == 0 || rate >= 100)
+    {
+        slew.scale = target;
+        return target;
+    }
+    const float step = (float)rate * (float)dt / 100000.0f;
+    slew.scale = (target - slew.scale > step) ? slew.scale + step : target;
+    return slew.scale;
 }
 
 void NeoPixelManager::applyPowerLimit()
@@ -961,8 +986,11 @@ void NeoPixelManager::applyPowerLimit()
 
             // Apply ABL-based limiting if needed
             uint32_t actualCurrent = stripRequestedCurrent;
-            const float stripScale = ablScale(stripRequestedCurrent, stripLimit, threshold, autoBrLimit);
-            if (stripScale < 1.0f)
+            // "Global verwenden" follows the global slew rate, an own limit the strip's
+            const uint8_t slewRate = (stripPowerMode == 1) ? _powerManager.getBrightnessSlewRate() : cfg->getAblSlewRate();
+            const float stripScale = slewStripScale(phys, ablScale(stripRequestedCurrent, stripLimit, threshold, autoBrLimit), slewRate);
+            // A dark strip during the slew recovery has nothing to dim and must not report limiting (as the GLOBAL budget)
+            if (stripScale < 1.0f && stripRequestedCurrent > 0)
             {
                 if (applyScaleToPhysicalBuffer(phys, stripScale))
                 {
@@ -1070,8 +1098,11 @@ void NeoPixelManager::applyPowerLimit()
 
             // Apply ABL if needed
             uint32_t actualCurrent = stripRequestedCurrent;
-            const float stripScale = ablScale(stripRequestedCurrent, stripLimit, threshold, autoBrLimit);
-            if (stripScale < 1.0f)
+            // "Global verwenden" follows the global slew rate, an own limit the strip's
+            const uint8_t slewRate = (stripPowerMode == 1) ? _powerManager.getBrightnessSlewRate() : cfg->getAblSlewRate();
+            const float stripScale = slewStripScale(phys, ablScale(stripRequestedCurrent, stripLimit, threshold, autoBrLimit), slewRate);
+            // A dark strip during the slew recovery has nothing to dim and must not report limiting (as the GLOBAL budget)
+            if (stripScale < 1.0f && stripRequestedCurrent > 0)
             {
                 if (applyScaleToPhysicalBuffer(phys, stripScale))
                 {

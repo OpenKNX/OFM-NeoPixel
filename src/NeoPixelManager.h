@@ -352,6 +352,13 @@ class NeoPixelManager
     bool _powerLimitActive = false;
     bool _powerLimitSeen = false; // latched until takePowerLimitSeen()
     uint32_t _globalAblMs = 0;
+    // Strips limited on their own: scale after the strip's ABL slew, same rule as the GLOBAL budget
+    struct StripAblSlew
+    {
+        float scale = 1.0f;
+        uint32_t ms = 0;
+    };
+    std::map<PhysicalStrip*, StripAblSlew> _stripAblSlew;
 
     mutable uint32_t _globalCurrentMa = 0;                              // Global total current (all strips)
     mutable uint32_t _globalLimitMa = 0;                                // Global limit
@@ -371,4 +378,5 @@ class NeoPixelManager
     bool applyScaleToPhysicalBuffer(PhysicalStrip* phys, float scale);                // Scale a PhysicalStrip buffer; false for SPI strips (left unscaled)
     bool applyOwnStripLimits();                                                       // Limit strips with their own limit, any global mode
     float slewGlobalScale(float target);                                              // ABL slew for the GLOBAL budget scale
+    float slewStripScale(PhysicalStrip* phys, float target, uint8_t rate);           // ABL slew for one strip limited on its own
 };
