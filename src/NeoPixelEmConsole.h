@@ -44,6 +44,9 @@ struct NeoEmSegStatus
     uint8_t lastEmId;     ///< Last EM (power-off persistence)
 };
 
+#define NEO_CHAIN_PAYLOAD_LEN 12      ///< bytes of an Effektkette sync telegram (OAM EffektketteSync::kPayloadLen)
+#define NEO_CHAIN_NONE 0xFFFFFFFFu    ///< ageMs / timeoutLeftMs: no value
+
 struct NeoChainSegStatus
 {
     uint8_t syncMode;           ///< 0=off, 1=master, 2=slave
@@ -53,6 +56,19 @@ struct NeoChainSegStatus
     uint32_t lastSyncMs;        ///< millis() of last sync telegram
     uint16_t virtualTotalLength; ///< Virtual band total length
     uint16_t virtualOffset;      ///< Virtual band offset of this segment
+
+    // Telegram view for 'neo chain status' (Age) and 'neo chain info'
+    uint32_t ageMs;              ///< ms since the last sent (master) / received (slave) telegram, NEO_CHAIN_NONE = none since boot
+    uint32_t txCount;            ///< master: telegrams sent since boot
+    uint32_t rxCount;            ///< slave: telegrams received since boot
+    bool payloadValid;           ///< payload holds the last sent (master) / received (slave) telegram
+    uint8_t payload[NEO_CHAIN_PAYLOAD_LEN]; ///< power, effect, speed, r, g, b, w, bri, cw, em, cue, cueBri
+    bool masterEmShown;          ///< slave: shows a state of the master's EM
+    uint8_t followEmId;          ///< slave: master EM whose own cue it shows (0 = none)
+    uint8_t followCueNum;        ///< slave: that cue (1-based)
+    bool locked;                 ///< segment locked (telegrams ignored)
+    bool ownEmRunning;           ///< slave: own EM running or paused (telegrams ignored)
+    uint32_t timeoutLeftMs;      ///< slave: ms until the configured timeout fires, NEO_CHAIN_NONE = off or fired
 };
 
 // ============================================================================

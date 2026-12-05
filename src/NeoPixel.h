@@ -179,6 +179,7 @@ class NeoPixel : public OpenKNX::Module
     void printEmStatusTable(int onlySeg);
     void printEmCueTable(int onlySeg);
     void printChainStatusTable(int onlySeg);
+    void printChainInfo(int seg);
     void printEmChainInfoCompact();
 
     // Console help helper functions

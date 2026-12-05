@@ -1290,7 +1290,8 @@ Segment indices are 0-based.
 
 | Command | Description | Example |
 |---------|-------------|---------|
-| `neo chain` / `neo chain status [seg]` | Chain status table | `neo chain status` |
+| `neo chain` / `neo chain status [seg]` | Chain status table (Age = seconds since the last sent/received telegram) | `neo chain status` |
+| `neo chain info <seg>` | Last telegram decoded, sent/received count, slave state (master EM, override, lock, own EM, timeout left) | `neo chain info 0` |
 | `neo chain set <seg> <off\|master\|slave>` | Set chain mode | `neo chain set 0 master` |
 | `neo chain override <seg> <0\|1>` | Slave local-override flag | `neo chain override 0 1` |
 | `neo chain trigger <seg>` | Send sync telegram now (master) | `neo chain trigger 0` |
