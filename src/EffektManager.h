@@ -131,7 +131,7 @@ class EffektManagerController
      *
      * Interrupts any currently running EM immediately (Variante A).
      * If the segment is part of an Effektkette (virtual band), the chain
-     * is paused until the EM finishes or is stopped.
+     * is paused until the EM finishes or is stopped, unless setKeepVirtualBand(true).
      *
      * @param emId   1-based EM index (1-16), or EM_NONE (0) to stop
      * @param segment Target segment
@@ -216,6 +216,15 @@ class EffektManagerController
     /** @brief Returns the active Cue index (1-based, 0 if idle). */
     uint8_t activeCueNum() const { return _rt.isRunning() ? _rt.activeCueIdx + 1 : 0; }
 
+    /** @brief Relative brightness of the active cue (render = master * cue / 255); 255 if idle. */
+    uint8_t cueBrightness() const { return _rt.isRunning() ? _rt.cueBri : 255; }
+
+    /**
+     * @brief Keep the virtual band while an EM runs (Effektkette master: the cues run over the whole band).
+     * @note Default false: an EM pauses the band and renders on the segment's own LEDs.
+     */
+    void setKeepVirtualBand(bool keep) { _keepVirtualBand = keep; }
+
     /** @brief Time spent in the active cue in ms, frozen while paused; 0 if idle. */
     uint32_t cueElapsedMs() const
     {
@@ -246,6 +255,7 @@ class EffektManagerController
     EffektManagerRuntime _rt;
     uint16_t _savedBandTotal  = 0; ///< Effektkette total length saved before EM start
     uint16_t _savedBandOffset = 0; ///< Effektkette offset saved before EM start
+    bool     _keepVirtualBand = false; ///< true: start() leaves the virtual band active
 
     void advanceToNextCue(Segment* segment, const EffektManagerData* emData);
     void startFade(Segment* segment, uint16_t fadeMs);

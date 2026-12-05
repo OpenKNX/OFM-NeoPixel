@@ -70,8 +70,8 @@ Bounds: Ein stale/zu großer Cue-Index wird auf 0 zurückgesetzt (`activeCueIdx 
 ## Effektkette (Master/Slave)
 Rollen: `syncMode = 1` Master (sendet Sync), `2` Slave (wendet Sync an), `0` aus.
 
-Aktueller Sync-Payload (Basis-Zustand, 6 B): Power-Flag, Effekt-ID, Speed, RGB.
-Nicht im Payload: W-Kanal, Helligkeit, effekt-spezifische Parameter.
+Sync-Payload (12 B, die Belegung liegt in der Anwendung): Power-Flag, Effekt-ID, Speed, RGB, WW,
+Helligkeit, CW, laufender EM, Cue-Nummer, Cue-Helligkeit. Nicht im Payload: effekt-spezifische Parameter.
 
 **Lokales Offset-Eigentum:** Jeder Slave hält sein eigenes virtuelles Band-Fenster
 (`setVirtualBand(totalLength, offset)` am Segment). Der Master sendet **keine** Per-Slave-Offsets —
@@ -88,11 +88,17 @@ flowchart LR
   C --> WC["Fenster 200..299"];
 ```
 
-Slave-Verhalten: Effekt-ID + Speed + RGB übernehmen, `lastSyncMs` aktualisieren; ein
+Slave-Verhalten: Effekt-ID, Speed, Farbe und Helligkeit übernehmen, `lastSyncMs` aktualisieren; ein
 Watchdog schaltet das Segment nach Timeout ab.
+
+**EM über die Kette:** Der Master behält beim EM sein Band (`setKeepVirtualBand(true)`) und sendet den
+aktiven Cue (`activeEmId()`, `activeCueNum()`, `cueBrightness()`). Der Slave wendet seinen eigenen Cue mit
+derselben Nummer über `applyCue()` seines Controllers an, ohne `start()`: der Controller läuft nicht, das
+Band des Slaves bleibt, Cue-Timer und Überblendung laufen nur auf dem Master.
 
 ## Prioritäten
 - Startet ein EM, pausiert er das virtuelle-Band-Verhalten des Segments; `stop()` stellt es wieder her.
+  Ausnahme: mit `setKeepVirtualBand(true)` (Effektkette-Master) bleibt das Band, der EM läuft darüber.
 - Direkte Segment-Schreibzugriffe können die EM-Ausgabe je nach Loop-Timing optisch übersteuern
   (zuletzt geschrieben gewinnt).
 
@@ -124,9 +130,10 @@ sein Fenster → Übergänge bei x=31/32 und x=63/64 bleiben nahtlos.
 ## Bekannte Grenzen
 1. Cue-Parameter aktuell auf eine feste Slot-Anzahl begrenzt (Effekte mit mehr Parametern
    werden in Cues entsprechend gekappt).
-2. Effektkette synchronisiert nur den Basis-Zustand (Power, Effekt, Speed, RGB).
-3. Override-Policy ist vorbereitet, das lokale Override-Flag wird im Laufzeitfluss aktuell
-   nicht aktiv gesetzt.
+2. Effektkette synchronisiert keine Effektzeit: Effekte zählen ihre Zeit selbst ab ihrem Start,
+   Master und Slaves laufen auseinander; Pause und Cue-Überblendung des Masters laufen nicht mit.
+3. Ein Slave folgt einem Master-EM nur mit eigenem, gleich eingestelltem EM; sonst zeigt er Effekt
+   und Farbe mit seinen eigenen Effekt-Parametern.
 4. Verteiltes 2D über die Effektkette ist noch nicht vollständig modelliert: 2D-Effekte
    schreiben lokale XY-Indizes, während die Band-Offset-Übersetzung globale lineare Indizes
    erwartet — 2D + Slave-Offset ≠ 0 ist daher noch kein verlässlicher geräteübergreifender
@@ -134,6 +141,6 @@ sein Fenster → Übergänge bei x=31/32 und x=63/64 bleiben nahtlos.
 
 ## Nächste Schritte
 1. Cue-Parametermodell modernisieren (mehr Parameter, klare Typen, explizite Versionierung).
-2. Effektkette-Payload optional um Helligkeit, W und Parameter-Profil erweitern.
-3. Override-Policy fertig implementieren (localOverride bei lokalen Aktionen setzen/zurücksetzen).
+2. Gemeinsame Effektzeit im Sync-Payload (Segment-Uhr statt eigener Zähler der Effekte).
+3. Zufalls-Simulationen (Game of Life, Snake, Tetris, Fire 2D) mit gemeinsamem Seed und Takt.
 4. Verteiltes 2D umsetzen (globaler Render-Raum + Slave-Clipping).

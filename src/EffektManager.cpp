@@ -55,7 +55,7 @@ void EffektManagerController::restart(uint8_t emId, Segment* segment, const Effe
     _rt.pauseElapsed = 0;
     segment->resume();   // clear any prior pause/stop freeze before rendering cue 0
 
-    // Pause Effektkette (virtual band) — EM takes priority
+    // Pause Effektkette (virtual band) — EM takes priority, except on a chain master (keep flag)
     pauseEffektkette(segment);
 
     applyCue(em.cues[0], segment);
@@ -408,7 +408,7 @@ bool EffektManagerController::triggerCue(uint8_t cueNum, Segment* segment, const
 
 void EffektManagerController::pauseEffektkette(Segment* segment)
 {
-    if (!segment || !segment->isVirtualBand()) return;
+    if (_keepVirtualBand || !segment || !segment->isVirtualBand()) return;
     _savedBandTotal  = segment->getVirtualTotalLength();
     _savedBandOffset = segment->getVirtualOffset();
     segment->clearVirtualBand();
