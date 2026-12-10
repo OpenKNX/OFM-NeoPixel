@@ -13,7 +13,7 @@ class UfoSwarm2DEffect : public Effect
   private:
     static constexpr uint8_t MAX_UFO = 8;
     uint16_t _x[MAX_UFO] = {0};
-    uint8_t _yBase[MAX_UFO] = {0};
+    uint16_t _yBase[MAX_UFO] = {0};
     bool _init = false;
 
     void initSwarm(uint16_t w, uint16_t h, uint8_t count)
@@ -22,7 +22,7 @@ class UfoSwarm2DEffect : public Effect
         for (uint8_t i = 0; i < count; i++)
         {
             _x[i] = FastLEDMath::random16(w);
-            _yBase[i] = 1 + FastLEDMath::random8((h > 4) ? (h / 2) : 2);
+            _yBase[i] = 1 + FastLEDMath::random16((h > 4) ? (h / 2) : 2);
         }
         _init = true;
     }
@@ -205,10 +205,10 @@ class UfoSwarm2DEffect : public Effect
 
             if (beam)
             {
-                uint8_t beamLen = 1 + FastLEDMath::random8((h > 6) ? (h / 2) : 3);
-                for (uint8_t by = 1; by <= beamLen && (uint16_t)(y + by) < h; by++)
+                uint16_t beamLen = 1 + FastLEDMath::random16((h > 6) ? (h / 2) : 3);
+                for (uint16_t by = 1; by <= beamLen && (uint32_t)(y + by) < h; by++)
                 {
-                    uint8_t fade = FastLEDMath::scale8(180, 255 - (by * 220 / beamLen));
+                    uint8_t fade = FastLEDMath::scale8(180, 255 - (uint8_t)((uint32_t)by * 220 / beamLen));
                     segment->setPixelGlobalXY(x, (uint16_t)(y + by), FastLEDMath::scale8(r, fade), FastLEDMath::scale8(g, fade), FastLEDMath::scale8(b, fade));
                 }
             }

@@ -417,8 +417,8 @@ class CylonEffect : public Effect
         if (dim < 2 && cfg.mode != 2) return;
 
         // Fade all pixels
-        for (uint8_t y = 0; y < geo.height; y++)
-            for (uint8_t x = 0; x < geo.width; x++)
+        for (uint16_t y = 0; y < geo.height; y++)
+            for (uint16_t x = 0; x < geo.width; x++)
             {
                 uint8_t pr, pg, pb;
                 if (!segment->getPixelXY(x, y, pr, pg, pb)) continue;

@@ -193,14 +193,14 @@ class Metaballs2DEffect : public Effect
         const uint8_t phase = static_cast<uint8_t>((s.timebase * spd) >> 11);
 
         // Blob centres derived from sine waves at distinct rates/offsets.
-        uint8_t bx[MAX_BLOBS];
-        uint8_t by[MAX_BLOBS];
+        uint16_t bx[MAX_BLOBS];
+        uint16_t by[MAX_BLOBS];
         for (uint8_t b = 0; b < blobCount; b++)
         {
             const uint8_t ox = FastLEDMath::sin8(static_cast<uint8_t>(phase * (b + 1) / 2 + b * 53));
             const uint8_t oy = FastLEDMath::sin8(static_cast<uint8_t>(phase * (b + 2) / 3 + b * 97 + 64));
-            bx[b] = static_cast<uint8_t>((static_cast<uint16_t>(ox) * (w - 1)) / 255);
-            by[b] = static_cast<uint8_t>((static_cast<uint16_t>(oy) * (h - 1)) / 255);
+            bx[b] = static_cast<uint16_t>((static_cast<uint32_t>(ox) * (w - 1)) / 255);
+            by[b] = static_cast<uint16_t>((static_cast<uint32_t>(oy) * (h - 1)) / 255);
         }
 
         for (uint16_t y = 0; y < h; y++)
@@ -210,9 +210,9 @@ class Metaballs2DEffect : public Effect
                 uint16_t field = 0;
                 for (uint8_t b = 0; b < blobCount; b++)
                 {
-                    const int16_t dx = static_cast<int16_t>(x) - bx[b];
-                    const int16_t dy = static_cast<int16_t>(y) - by[b];
-                    const uint16_t d2 = static_cast<uint16_t>(dx * dx + dy * dy);
+                    const int32_t dx = static_cast<int32_t>(x) - bx[b];
+                    const int32_t dy = static_cast<int32_t>(y) - by[b];
+                    const uint32_t d2 = static_cast<uint32_t>(dx * dx + dy * dy);
                     field += static_cast<uint16_t>(1024u / (d2 + 1));
                 }
 

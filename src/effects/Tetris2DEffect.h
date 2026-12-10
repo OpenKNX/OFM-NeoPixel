@@ -74,7 +74,7 @@ class Tetris2DEffect : public Effect
     uint16_t _linesCleared;
     uint8_t  _rainbowHue;
     uint8_t  _pw, _ph; ///< active playfield size (clamped to matrix, max MAXW×MAXH)
-    uint8_t  _ox, _oy; ///< render offset to center the playfield on the matrix
+    uint16_t _ox, _oy; ///< render offset to center the playfield on the matrix
 
     // Auto-play AI state
     uint8_t  _aiTargetRot; ///< target rotation the AI steers towards
@@ -580,8 +580,8 @@ class Tetris2DEffect : public Effect
             resetGame();
         }
         // Center the playfield horizontally/vertically on the matrix.
-        _ox = static_cast<uint8_t>((mw - _pw) / 2);
-        _oy = static_cast<uint8_t>((mh - _ph) / 2);
+        _ox = static_cast<uint16_t>((mw - _pw) / 2);
+        _oy = static_cast<uint16_t>((mh - _ph) / 2);
 
         // Blank the whole matrix so the centered margins stay black.
         for (uint16_t yy = 0; yy < mh; yy++)

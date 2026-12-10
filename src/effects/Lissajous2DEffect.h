@@ -27,6 +27,7 @@ class Lissajous2DEffect : public Effect
     uint32_t _timebase = 0;
 
     static constexpr size_t MAX_GRID_SIZE = 1024; // 32x32 max
+    static constexpr uint16_t MAX_GRID_DIM = 255; // grid size is stored in 8 bit
     uint8_t _trail[MAX_GRID_SIZE] = {0};
     uint8_t _gridWidth = 0;
     uint8_t _gridHeight = 0;
@@ -180,12 +181,18 @@ class Lissajous2DEffect : public Effect
         if (!segment) return;
         const auto& geo = segment->getGeometry();
         if (geo.is1D() || geo.width < 2 || geo.height < 2) return;
-        if ((static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE) return;
+        // Matrix too large for the grid: dark instead of the previous effect's last frame
+        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM ||
+            (static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE)
+        {
+            segment->clear();
+            return;
+        }
 
         if (_gridWidth != geo.width || _gridHeight != geo.height)
         {
-            _gridWidth = geo.width;
-            _gridHeight = geo.height;
+            _gridWidth = static_cast<uint8_t>(geo.width);
+            _gridHeight = static_cast<uint8_t>(geo.height);
             memset(_trail, 0, sizeof(_trail));
         }
 

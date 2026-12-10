@@ -95,15 +95,15 @@ class ScrollTextEffect : public Effect
     }
 
     // Draw one glyph column of glyph `gi` (col within font width) at matrix column x
-    static void drawColumn(Segment* seg, uint8_t x, uint8_t gi, uint8_t col,
+    static void drawColumn(Segment* seg, uint16_t x, uint8_t gi, uint8_t col,
                            const ScrollFontDesc& font,
-                           uint8_t r, uint8_t g, uint8_t b, uint8_t matH)
+                           uint8_t r, uint8_t g, uint8_t b, uint16_t matH)
     {
         uint8_t colBits = pgm_read_byte(&font.data[(uint16_t)gi * font.width + col]);
-        uint8_t rows = matH < font.height ? matH : font.height;
+        uint16_t rows = matH < font.height ? matH : font.height;
         // Centre the glyph vertically in the matrix
-        uint8_t yOff = matH > font.height ? (matH - font.height) / 2 : 0;
-        for (uint8_t row = 0; row < rows; row++)
+        uint16_t yOff = matH > font.height ? (matH - font.height) / 2 : 0;
+        for (uint16_t row = 0; row < rows; row++)
         {
             bool on = (colBits >> row) & 1;
             seg->setPixelXY(x, yOff + row, on ? r : 0, on ? g : 0, on ? b : 0);
@@ -159,15 +159,16 @@ class ScrollTextEffect : public Effect
         }
         if (glyphCount == 0) return;
 
-        uint8_t matW = geo.width;
-        uint8_t matH = geo.height;
+        uint16_t matW = geo.width;
+        uint16_t matH = geo.height;
         uint8_t gap = cfg.option1 ? cfg.option1 : 1;
         uint16_t speed = (uint16_t)cfg.speed + 1; // higher = faster
         bool loop = cfg.feature1;
 
         // Total pixel width of the whole text string
-        uint16_t totalW = (uint16_t)glyphCount * (font.width + gap);
-        uint16_t maxPos = totalW + matW + gap * 4; // extra gap to scroll fully out
+        uint32_t totalW = (uint32_t)glyphCount * (font.width + gap);
+        uint32_t maxPos32 = totalW + matW + (uint32_t)gap * 4; // extra gap to scroll fully out
+        uint16_t maxPos = maxPos32 > 0xFFFE ? 0xFFFE : (uint16_t)maxPos32; // state.position is 16 bit; position++ must not wrap
 
         // Advance scroll position by time
         state.lastUpdate += dt;
@@ -189,7 +190,7 @@ class ScrollTextEffect : public Effect
         }
 
         // scroll offset: text starts at matW - position (can be negative = scrolled in)
-        int16_t startX = (int16_t)matW - (int16_t)state.position;
+        int32_t startX = (int32_t)matW - (int32_t)state.position;
 
         uint8_t r = cfg.r(), g = cfg.g(), b = cfg.b();
 
@@ -199,12 +200,12 @@ class ScrollTextEffect : public Effect
         // Render each character column
         for (uint8_t ci = 0; ci < glyphCount; ci++)
         {
-            int16_t charX = startX + (int16_t)ci * (font.width + gap);
+            int32_t charX = startX + (int32_t)ci * (font.width + gap);
             for (uint8_t col = 0; col < font.width; col++)
             {
-                int16_t px = charX + col;
+                int32_t px = charX + col;
                 if (px < 0 || px >= matW) continue;
-                drawColumn(seg, (uint8_t)px, glyphs[ci], col, font, r, g, b, matH);
+                drawColumn(seg, (uint16_t)px, glyphs[ci], col, font, r, g, b, matH);
             }
         }
     }

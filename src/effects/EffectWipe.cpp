@@ -58,9 +58,9 @@ void EffectWipe::update(Segment* segment, uint32_t deltaTime)
         {
             if (state.position < length)
             {
-                const uint8_t y = (dir == WIPE_TOP_TO_BOTTOM) ? (uint8_t)state.position
-                                                              : (uint8_t)(length - 1 - state.position);
-                for (uint8_t x = 0; x < geo.width; x++)
+                const uint16_t y = (dir == WIPE_TOP_TO_BOTTOM) ? (uint16_t)state.position
+                                                               : (uint16_t)(length - 1 - state.position);
+                for (uint16_t x = 0; x < geo.width; x++)
                 {
                     const uint16_t idx = segment->localToBandIndex(segment->xyToIndex(x, y));
                     if (idx != 0xFFFF) segment->setPixel(idx, r, g, b, ww, cw);

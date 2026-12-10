@@ -39,9 +39,9 @@ class DNA2DEffect : public Effect
         return outMin - ((value - inMin) * (outMin - outMax)) / span;
     }
 
-    static inline uint8_t yFromSine(uint8_t s, uint16_t h)
+    static inline uint16_t yFromSine(uint8_t s, uint16_t h)
     {
-        return static_cast<uint8_t>((static_cast<uint16_t>(s) * (h - 1)) / 255);
+        return static_cast<uint16_t>((static_cast<uint32_t>(s) * (h - 1)) / 255);
     }
 
   public:
@@ -205,15 +205,15 @@ class DNA2DEffect : public Effect
         for (uint16_t x = 0; x < w; x++)
         {
             const uint8_t theta = static_cast<uint8_t>(x * anglePerCol + phase);
-            const uint8_t yA = yFromSine(FastLEDMath::sin8(theta), h);
-            const uint8_t yB = yFromSine(FastLEDMath::sin8(static_cast<uint8_t>(theta + 128)), h);
+            const uint16_t yA = yFromSine(FastLEDMath::sin8(theta), h);
+            const uint16_t yB = yFromSine(FastLEDMath::sin8(static_cast<uint8_t>(theta + 128)), h);
 
             if (rung > 0 && (x % rung) == 0)
             {
-                const uint8_t y0 = (yA < yB) ? yA : yB;
-                const uint8_t y1 = (yA < yB) ? yB : yA;
+                const uint16_t y0 = (yA < yB) ? yA : yB;
+                const uint16_t y1 = (yA < yB) ? yB : yA;
                 const uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(static_cast<uint8_t>((hueA + hueB) / 2), 200, 70);
-                for (uint8_t y = y0; y <= y1; y++)
+                for (uint16_t y = y0; y <= y1; y++)
                     segment->setPixelXY(x, y, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
             }
 

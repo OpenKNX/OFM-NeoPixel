@@ -28,6 +28,7 @@ class GameOfLife2DEffect : public Effect
     uint32_t _lastUpdate = 0; ///< delta-time accumulator (ms)
 
     static constexpr size_t MAX_GRID_SIZE = 1024; ///< 32x32 max
+    static constexpr uint16_t MAX_GRID_DIM = 255; ///< grid size is stored in 8 bit
 
     uint8_t _cur[MAX_GRID_SIZE] = {0};  ///< current generation (1=alive)
     uint8_t _age[MAX_GRID_SIZE] = {0};  ///< consecutive generations a cell has been alive
@@ -87,9 +88,16 @@ class GameOfLife2DEffect : public Effect
     void resetState(Segment* segment)
     {
         const auto& geo = segment->getGeometry();
-        _gridWidth = geo.width;
-        _gridHeight = geo.height;
         _lastUpdate = 0;
+        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM)
+        {
+            _gridWidth = 0;
+            _gridHeight = 0;
+            _seeded = false;
+            return;
+        }
+        _gridWidth = static_cast<uint8_t>(geo.width);
+        _gridHeight = static_cast<uint8_t>(geo.height);
 
         if (_gridWidth < 2 || _gridHeight < 2 ||
             (static_cast<size_t>(_gridWidth) * _gridHeight) > MAX_GRID_SIZE)
@@ -374,7 +382,13 @@ class GameOfLife2DEffect : public Effect
         if (!segment) return;
         const auto& geo = segment->getGeometry();
         if (geo.is1D() || geo.width < 2 || geo.height < 2) return;
-        if ((static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE) return;
+        // Matrix too large for the grid: dark instead of the previous effect's last frame
+        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM ||
+            (static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE)
+        {
+            segment->clear();
+            return;
+        }
 
         if (_gridWidth != geo.width || _gridHeight != geo.height || !_seeded)
         {

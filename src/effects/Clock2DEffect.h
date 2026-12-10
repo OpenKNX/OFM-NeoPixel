@@ -36,37 +36,37 @@ namespace Clock2DFont
     // selected per segment via the Font parameter and passed in as a descriptor.
 
     inline void drawChar(Segment* seg, int16_t xStart, char ch, const ScrollFontDesc& f,
-                         uint8_t r, uint8_t g, uint8_t b, uint8_t matW, uint8_t matH)
+                         uint8_t r, uint8_t g, uint8_t b, uint16_t matW, uint16_t matH)
     {
         uint8_t uch = (uint8_t)ch;
         if (uch < kScrollFontFirstAscii || uch > kScrollFontLastAscii) uch = ' ';
         uint8_t gi = (uint8_t)(uch - kScrollFontFirstAscii);
-        uint8_t yOff = matH > f.height ? (matH - f.height) / 2 : 0;
-        uint8_t rows = matH < f.height ? matH : f.height;
+        uint16_t yOff = matH > f.height ? (matH - f.height) / 2 : 0;
+        uint16_t rows = matH < f.height ? matH : f.height;
         for (uint8_t col = 0; col < f.width; col++)
         {
             int16_t px = xStart + col;
             if (px < 0 || px >= matW) continue;
             uint8_t bits = pgm_read_byte(&f.data[(uint16_t)gi * f.width + col]);
-            for (uint8_t row = 0; row < rows; row++)
+            for (uint16_t row = 0; row < rows; row++)
             {
                 bool on = (bits >> row) & 1;
-                seg->setPixelXY((uint8_t)px, yOff + row,
+                seg->setPixelXY((uint16_t)px, yOff + row,
                                 on ? r : 0, on ? g : 0, on ? b : 0);
             }
         }
     }
 
     inline void drawColon(Segment* seg, int16_t xStart, const ScrollFontDesc& f,
-                          uint8_t r, uint8_t g, uint8_t b, uint8_t matW, uint8_t matH)
+                          uint8_t r, uint8_t g, uint8_t b, uint16_t matW, uint16_t matH)
     {
         if (xStart < 0 || xStart >= matW) return;
-        uint8_t yOff = matH > f.height ? (matH - f.height) / 2 : 0;
+        uint16_t yOff = matH > f.height ? (matH - f.height) / 2 : 0;
         uint8_t d1 = f.height / 3;            // colon dots scale with font height
-        uint8_t dot1 = yOff + d1;
-        uint8_t dot2 = yOff + (uint8_t)(f.height - 1 - d1);
-        if (dot1 < matH) seg->setPixelXY((uint8_t)xStart, dot1, r, g, b);
-        if (dot2 < matH) seg->setPixelXY((uint8_t)xStart, dot2, r, g, b);
+        uint16_t dot1 = yOff + d1;
+        uint16_t dot2 = yOff + (uint8_t)(f.height - 1 - d1);
+        if (dot1 < matH) seg->setPixelXY((uint16_t)xStart, dot1, r, g, b);
+        if (dot2 < matH) seg->setPixelXY((uint16_t)xStart, dot2, r, g, b);
     }
 
     // Width of a rendered string: chars are width+1 px, ':' is 2 px (dots + gap)
@@ -79,7 +79,7 @@ namespace Clock2DFont
 
     inline void drawString(Segment* seg, const char* s, int16_t x, const ScrollFontDesc& f,
                            uint8_t r, uint8_t g, uint8_t b, bool colonVisible,
-                           uint8_t matW, uint8_t matH)
+                           uint16_t matW, uint16_t matH)
     {
         for (; *s; s++)
         {
@@ -385,8 +385,8 @@ class Clock2DEffect : public Effect
         uint8_t scrollSpeed = (cfg.legacyOption1 >> 24) & 0xFF;
         uint8_t fontIdx     = (uint8_t)(cfg.legacyOption2 & 0xFF);
         const ScrollFontDesc& font = kScrollFonts[fontIdx < kScrollFontCount ? fontIdx : 0];
-        uint8_t matW = geo.width;
-        uint8_t matH = geo.height;
+        uint16_t matW = geo.width;
+        uint16_t matH = geo.height;
         if (switchSec < 2) switchSec = 5;
 
         // Time source: KNX time if valid, otherwise fall back to uptime (mod 24 h)
@@ -500,7 +500,7 @@ class Clock2DEffect : public Effect
      * "Scroll to the end" semantics: content scrolls until its end is visible,
      * holds, then scrolls back — it never wraps around. Stateless (millis-based).
      */
-    static int16_t contentX(uint16_t textW, uint8_t matW, uint8_t scrollSpeed)
+    static int16_t contentX(uint16_t textW, uint16_t matW, uint8_t scrollSpeed)
     {
         if (textW <= matW) return (int16_t)((matW - textW) / 2); // fits: center
         if (scrollSpeed == 0) return 0;                          // static: show start
@@ -521,15 +521,15 @@ class Clock2DEffect : public Effect
     }
 
     /// Filled cell block with 1 px gap (when the cell is large enough)
-    static void fillCell(Segment* seg, uint8_t x0, uint8_t y0, uint8_t cw, uint8_t ch,
-                         uint8_t r, uint8_t g, uint8_t b, uint8_t matW, uint8_t matH)
+    static void fillCell(Segment* seg, uint16_t x0, uint16_t y0, uint16_t cw, uint16_t ch,
+                         uint8_t r, uint8_t g, uint8_t b, uint16_t matW, uint16_t matH)
     {
-        uint8_t bw = cw > 1 ? cw - 1 : 1;
-        uint8_t bh = ch > 1 ? ch - 1 : 1;
-        for (uint8_t dx = 0; dx < bw; dx++)
-            for (uint8_t dy = 0; dy < bh; dy++)
+        uint16_t bw = cw > 1 ? cw - 1 : 1;
+        uint16_t bh = ch > 1 ? ch - 1 : 1;
+        for (uint16_t dx = 0; dx < bw; dx++)
+            for (uint16_t dy = 0; dy < bh; dy++)
             {
-                uint8_t px = x0 + dx, py = y0 + dy;
+                uint16_t px = x0 + dx, py = y0 + dy;
                 if (px < matW && py < matH) seg->setPixelXY(px, py, r, g, b);
             }
     }
@@ -541,19 +541,19 @@ class Clock2DEffect : public Effect
      * possible-but-off bits are drawn dimmed so the grid stays readable.
      */
     static void renderBinaryBCD(Segment* seg, uint8_t h, uint8_t m, uint8_t s, bool showSec,
-                                uint8_t r, uint8_t g, uint8_t b, uint8_t matW, uint8_t matH)
+                                uint8_t r, uint8_t g, uint8_t b, uint16_t matW, uint16_t matH)
     {
         const uint8_t digits[6]    = {(uint8_t)(h / 10), (uint8_t)(h % 10),
                                       (uint8_t)(m / 10), (uint8_t)(m % 10),
                                       (uint8_t)(s / 10), (uint8_t)(s % 10)};
         const uint8_t digitBits[6] = {2, 4, 3, 4, 3, 4}; // valid bits per digit
         uint8_t nCols = showSec ? 6 : 4;
-        uint8_t cw = matW / nCols;
-        uint8_t ch = matH / 4;
+        uint16_t cw = matW / nCols;
+        uint16_t ch = matH / 4;
         if (cw == 0) cw = 1;
         if (ch == 0) ch = 1;
-        uint8_t gx = (matW > (uint8_t)(cw * nCols)) ? (matW - cw * nCols) / 2 : 0;
-        uint8_t gy = (matH > (uint8_t)(ch * 4)) ? (matH - ch * 4) / 2 : 0;
+        uint16_t gx = (matW > cw * nCols) ? (matW - cw * nCols) / 2 : 0;
+        uint16_t gy = (matH > ch * 4) ? (matH - ch * 4) / 2 : 0;
         uint8_t dimR = r / 10, dimG = g / 10, dimB = b / 10;
 
         for (uint8_t col = 0; col < nCols; col++)
@@ -562,8 +562,8 @@ class Clock2DEffect : public Effect
             {
                 if (bit >= digitBits[col]) continue; // impossible bit: keep dark
                 bool on = (digits[col] >> bit) & 1;
-                uint8_t x0 = gx + col * cw;
-                uint8_t y0 = gy + (uint8_t)(3 - bit) * ch; // LSB at the bottom
+                uint16_t x0 = gx + col * cw;
+                uint16_t y0 = gy + (uint16_t)(3 - bit) * ch; // LSB at the bottom
                 fillCell(seg, x0, y0, cw, ch,
                          on ? r : dimR, on ? g : dimG, on ? b : dimB, matW, matH);
             }
@@ -574,16 +574,16 @@ class Clock2DEffect : public Effect
      * @brief Binary rows: one row each for hour/minute/[second], 6 bits, MSB left.
      */
     static void renderBinaryRows(Segment* seg, uint8_t h, uint8_t m, uint8_t s, bool showSec,
-                                 uint8_t r, uint8_t g, uint8_t b, uint8_t matW, uint8_t matH)
+                                 uint8_t r, uint8_t g, uint8_t b, uint16_t matW, uint16_t matH)
     {
         const uint8_t values[3] = {h, m, s};
         uint8_t nRows = showSec ? 3 : 2;
-        uint8_t rh = matH / nRows;
-        uint8_t bw = matW / 6;
+        uint16_t rh = matH / nRows;
+        uint16_t bw = matW / 6;
         if (rh == 0) rh = 1;
         if (bw == 0) bw = 1;
-        uint8_t gx = (matW > (uint8_t)(bw * 6)) ? (matW - bw * 6) / 2 : 0;
-        uint8_t gy = (matH > (uint8_t)(rh * nRows)) ? (matH - rh * nRows) / 2 : 0;
+        uint16_t gx = (matW > bw * 6) ? (matW - bw * 6) / 2 : 0;
+        uint16_t gy = (matH > rh * nRows) ? (matH - rh * nRows) / 2 : 0;
         uint8_t dimR = r / 10, dimG = g / 10, dimB = b / 10;
 
         for (uint8_t row = 0; row < nRows; row++)
@@ -591,8 +591,8 @@ class Clock2DEffect : public Effect
             for (uint8_t bit = 0; bit < 6; bit++)
             {
                 bool on = (values[row] >> (5 - bit)) & 1; // MSB left
-                uint8_t x0 = gx + bit * bw;
-                uint8_t y0 = gy + row * rh;
+                uint16_t x0 = gx + bit * bw;
+                uint16_t y0 = gy + row * rh;
                 fillCell(seg, x0, y0, bw, rh,
                          on ? r : dimR, on ? g : dimG, on ? b : dimB, matW, matH);
             }

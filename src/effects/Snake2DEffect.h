@@ -41,6 +41,7 @@ class Snake2DEffect : public Effect
     uint8_t _foodY = 0;
 
     static constexpr size_t MAX_GRID_SIZE = 1024;
+    static constexpr uint16_t MAX_GRID_DIM = 255; // cell coordinates are stored in 8 bit
     bool _gridOccupied[MAX_GRID_SIZE] = {false};
     uint8_t _gridWidth = 0;
     uint8_t _gridHeight = 0;
@@ -61,8 +62,16 @@ class Snake2DEffect : public Effect
     void resetState(Segment* segment)
     {
         const auto& geo = segment->getGeometry();
-        _gridWidth = geo.width;
-        _gridHeight = geo.height;
+        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM)
+        {
+            _gridWidth = 0;
+            _gridHeight = 0;
+            _snakeLength = 0;
+            _foodExists = false;
+            return;
+        }
+        _gridWidth = static_cast<uint8_t>(geo.width);
+        _gridHeight = static_cast<uint8_t>(geo.height);
 
         if (_gridWidth < 2 || _gridHeight < 2 ||
             (static_cast<size_t>(_gridWidth) * _gridHeight) > MAX_GRID_SIZE)
@@ -490,7 +499,13 @@ class Snake2DEffect : public Effect
         if (!segment) return;
         const auto& geo = segment->getGeometry();
         if (geo.is1D() || geo.width < 2 || geo.height < 2) return;
-        if ((static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE) return;
+        // Matrix too large for the grid: dark instead of the previous effect's last frame
+        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM ||
+            (static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE)
+        {
+            segment->clear();
+            return;
+        }
 
         if (_gridWidth != geo.width || _gridHeight != geo.height || _snakeLength == 0)
         {

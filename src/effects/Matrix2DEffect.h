@@ -12,7 +12,7 @@ class Matrix2DEffect : public Effect
 {
   private:
     static constexpr uint16_t MAX_COLS = 255;
-    uint8_t _headY[MAX_COLS] = {0};
+    uint16_t _headY[MAX_COLS] = {0};
     uint8_t _trailLen[MAX_COLS] = {0};
     uint8_t _colActive[MAX_COLS] = {0};
     uint8_t _colGold[MAX_COLS] = {0};
@@ -206,6 +206,7 @@ class Matrix2DEffect : public Effect
         uint16_t renderW = segment->getRenderWidth();
         uint16_t renderH = segment->getRenderHeight();
         if (renderW == 0 || renderH < 2) return;
+        const uint16_t clearW = renderW; // columns beyond MAX_COLS get no rain, but are cleared
         if (renderW > MAX_COLS) renderW = MAX_COLS;
 
         auto& cfg = segment->getConfig();
@@ -239,7 +240,7 @@ class Matrix2DEffect : public Effect
                     continue;
                 }
 
-                _headY[x] = static_cast<uint8_t>(_headY[x] + 1);
+                _headY[x] = static_cast<uint16_t>(_headY[x] + 1);
                 if (_headY[x] > (renderH + _trailLen[x]))
                 {
                     _colActive[x] = 0;
@@ -248,7 +249,7 @@ class Matrix2DEffect : public Effect
         }
 
         for (uint16_t y = 0; y < renderH; y++)
-            for (uint16_t x = 0; x < renderW; x++)
+            for (uint16_t x = 0; x < clearW; x++)
                 segment->setPixelGlobalXY(x, y, 0, 0, 0);
 
         for (uint16_t x = 0; x < renderW; x++)

@@ -168,10 +168,11 @@ class NoiseEffect : public Effect
     }
 
   private:
-    static uint8_t smoothNoise2D(uint8_t x, uint8_t y, uint16_t tx, uint16_t ty, uint8_t scale)
+    static uint8_t smoothNoise2D(uint16_t x, uint16_t y, uint16_t tx, uint16_t ty, uint8_t scale)
     {
-        uint16_t nx = (uint16_t)x * scale + tx;
-        uint16_t ny = (uint16_t)y * scale + ty;
+        // The lattice index wraps at 8 bit (period 256 cells), so the field stays continuous across rows > 255.
+        uint32_t nx = (uint32_t)x * scale + tx;
+        uint32_t ny = (uint32_t)y * scale + ty;
         uint8_t ix = (uint8_t)(nx >> 8), iy = (uint8_t)(ny >> 8);
         uint8_t fx = (uint8_t)(nx & 0xFF), fy = (uint8_t)(ny & 0xFF);
         auto hh = [](uint8_t a, uint8_t b) -> uint8_t {
@@ -313,7 +314,7 @@ class NoiseEffect : public Effect
         {
             for (uint16_t x = 0; x < renderW; x++)
             {
-                uint8_t n = smoothNoise2D((uint8_t)(x & 0xFF), (uint8_t)(y & 0xFF), tx, ty, scale);
+                uint8_t n = smoothNoise2D(x, y, tx, ty, scale);
                 uint8_t r, g, b;
                 if (palMode)
                 {

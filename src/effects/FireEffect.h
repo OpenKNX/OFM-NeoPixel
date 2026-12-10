@@ -358,6 +358,8 @@ class FireEffect : public Effect
         uint8_t w = geo.width < MAX_DIM_2D ? geo.width : MAX_DIM_2D;
         uint8_t h = geo.height < MAX_DIM_2D ? geo.height : MAX_DIM_2D;
         if (w == 0 || h == 0) return;
+        // Simulated area is at most 64 x 64: keep the rest of a larger matrix dark
+        if (geo.width > w || geo.height > h) segment->clear();
         if (w != _lastWidth2D || h != _lastHeight2D)
         {
             for (uint8_t x = 0; x < MAX_DIM_2D; x++)
