@@ -809,11 +809,12 @@ A `Segment` can be declared as a 2D or 3D matrix. The geometry is a pure softwar
 
 ```cpp
 // 2D matrix (width × height), default ROWS_SERPENTINE
-void setGeometry(uint8_t width, uint8_t height,
+// false: width × height exceeds max(segment length, 255 × 255), geometry cleared (1D)
+bool setGeometry(uint16_t width, uint16_t height,
                  LedTopology t = LedTopology::ROWS_SERPENTINE);
 
-// 3D volume (width × height × depth)
-void setGeometry(uint8_t width, uint8_t height, uint8_t depth,
+// 3D volume (width × height × depth); depth = tile height for the tiled topologies
+bool setGeometry(uint16_t width, uint16_t height, uint8_t depth,
                  LedTopology t = LedTopology::ROWS_SERPENTINE_3D);
 
 const LedGeometry& getGeometry() const;
@@ -837,13 +838,13 @@ bool is3D() const;
 #### Coordinate Setters
 
 ```cpp
-bool setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b);
-bool setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
-bool setPixelXYZ(uint8_t x, uint8_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b);
-bool getPixelXY(uint8_t x, uint8_t y, uint8_t& r, uint8_t& g, uint8_t& b) const;
+bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b);
+bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
+bool setPixelXYZ(uint16_t x, uint16_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b);
+bool getPixelXY(uint16_t x, uint16_t y, uint8_t& r, uint8_t& g, uint8_t& b) const;
 
-uint16_t xyToIndex(uint8_t x, uint8_t y) const;   // local index, 0xFFFF if out of bounds
-uint16_t xyzToIndex(uint8_t x, uint8_t y, uint8_t z) const;
+uint16_t xyToIndex(uint16_t x, uint16_t y) const;   // local index, 0xFFFF if out of bounds
+uint16_t xyzToIndex(uint16_t x, uint16_t y, uint8_t z) const;
 uint16_t localToBandIndex(uint16_t local) const;  // local index -> index for setPixel()/getPixel()
 ```
 
@@ -885,12 +886,14 @@ class MyEffect : public Effect {
 
     void update2D(Segment* seg, uint32_t dt) override {
         const auto& geo = seg->getGeometry();
-        for (uint8_t y = 0; y < geo.height; y++)
-            for (uint8_t x = 0; x < geo.width; x++)
+        for (uint16_t y = 0; y < geo.height; y++)
+            for (uint16_t x = 0; x < geo.width; x++)
                 seg->setPixelXY(x, y, x * 16, y * 16, 0);
     }
 };
 ```
+
+Width and height are 16 bit (1-16383): loop counters and coordinates must be at least `uint16_t`; an 8-bit counter against a side above 255 never ends (watchdog reboot).
 
 `Segment::update()` dispatches automatically: `is3D()` + 3D-capable → `update3D()`, `is2D()` + 2D-capable → `update2D()`, otherwise → `update()` (1D, rendered line by line).
 
@@ -1237,8 +1240,8 @@ Replaces the old raw-frequency setting — the mode picks the PIO clock divider 
 | `neo seg pause <index>` | Pause effect | `neo seg pause 0` |
 | `neo seg resume <index>` | Resume effect | `neo seg resume 0` |
 | `neo seg stop <index>` | Stop effect | `neo seg stop 0` |
-| `neo seg geo <id> <w> <h> [topo]` | Set 2D geometry (topo 1=rows-serp … 7=cols-serp-tiled, 0=back to 1D) | `neo seg geo 0 32 16 1` |
-| `neo seg geo <id> <w> <h> <tile> <topo>` | Tiled panel (tile = tile height) | `neo seg geo 0 32 16 8 7` |
+| `neo seg geo <id> <w> <h> [topo]` | Set 2D geometry, w/h 1-16383 (topo 1=rows-serp … 7=cols-serp-tiled, 0=back to 1D) | `neo seg geo 0 32 16 1` |
+| `neo seg geo <id> <w> <h> <tile> <topo>` | Tiled panel (tile = tile height, 0-255) | `neo seg geo 0 32 16 8 7` |
 
 ### Effect Commands
 

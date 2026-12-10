@@ -770,20 +770,30 @@ uint16_t Segment::mapVirtualToPhysical(uint16_t virtualIndex) const
 // 2D / 3D Matrix Geometry
 // ============================================================================
 
-void Segment::setGeometry(uint8_t width, uint8_t height, LedTopology t)
+bool Segment::setGeometry(uint16_t width, uint16_t height, LedTopology t)
 {
-    _geo.width    = width;
-    _geo.height   = height;
-    _geo.depth    = 0;
-    _geo.topology = t;
+    return setGeometry(width, height, 0, t);
 }
 
-void Segment::setGeometry(uint8_t width, uint8_t height, uint8_t depth, LedTopology t)
+bool Segment::setGeometry(uint16_t width, uint16_t height, uint8_t depth, LedTopology t)
 {
+    // Full-frame 2D effects loop over width x height (no effect loops over depth): bound it by the segment
+    // length, at least by the former 8-bit maximum 255 x 255 (a matrix larger than its segment is clipped, as before).
+    static constexpr uint32_t LEGACY_MAX_CELLS = 255UL * 255UL;
+    const uint32_t cells = static_cast<uint32_t>(width) * height;
+    const uint32_t maxCells = (_physicalLength > LEGACY_MAX_CELLS) ? _physicalLength : LEGACY_MAX_CELLS;
+    if (cells > maxCells)
+    {
+        logErrorP("Segment - matrix %ux%u (%lu cells) exceeds the limit %lu, stays 1D",
+                  (unsigned)width, (unsigned)height, (unsigned long)cells, (unsigned long)maxCells);
+        clearGeometry();
+        return false;
+    }
     _geo.width    = width;
     _geo.height   = height;
     _geo.depth    = depth;
     _geo.topology = t;
+    return true;
 }
 
 /**
@@ -794,36 +804,39 @@ void Segment::setGeometry(uint8_t width, uint8_t height, uint8_t depth, LedTopol
  *
  * Returns 0xFFFF for out-of-bounds or missing geometry.
  */
-uint16_t Segment::xyToIndex(uint8_t x, uint8_t y) const
+uint16_t Segment::xyToIndex(uint16_t x, uint16_t y) const
 {
     if (_geo.is1D()) return 0xFFFF;
     if (x >= _geo.width || y >= _geo.height) return 0xFFFF;
 
-    uint16_t index;
+    // 32 bit: width x height can exceed 16 bit before the segment-length check below.
+    const uint32_t w = _geo.width;
+    const uint32_t h = _geo.height;
+    uint32_t index;
     switch (_geo.topology)
     {
         case LedTopology::ROWS_SERPENTINE:
             // Even rows left→right, odd rows right→left
             if ((y & 1) == 0)
-                index = (uint16_t)y * _geo.width + x;
+                index = y * w + x;
             else
-                index = (uint16_t)y * _geo.width + (_geo.width - 1 - x);
+                index = y * w + (w - 1 - x);
             break;
 
         case LedTopology::ROWS_LINEAR:
-            index = (uint16_t)y * _geo.width + x;
+            index = y * w + x;
             break;
 
         case LedTopology::COLS_SERPENTINE:
             // Even columns top→bottom, odd columns bottom→top
             if ((x & 1) == 0)
-                index = x * _geo.height + y;
+                index = x * h + y;
             else
-                index = x * _geo.height + (_geo.height - 1 - y);
+                index = x * h + (h - 1 - y);
             break;
 
         case LedTopology::COLS_LINEAR:
-            index = x * _geo.height + y;
+            index = x * h + y;
             break;
 
         case LedTopology::COLS_LINEAR_TILED:
@@ -833,30 +846,30 @@ uint16_t Segment::xyToIndex(uint8_t x, uint8_t y) const
             // - Data is chained panel-by-panel (tile-major)
             // - Inside each panel, columns are wired top->bottom (linear or serpentine)
             // Tile block height is configured via matrix depth (for this topology only).
-            uint8_t tileH = _geo.depth;
-            if (tileH == 0) tileH = _geo.height;
-            if (tileH > _geo.height) tileH = _geo.height;
+            uint32_t tileH = _geo.depth;
+            if (tileH == 0) tileH = h;
+            if (tileH > h) tileH = h;
 
-            uint16_t panel = y / tileH;
-            uint16_t yInTile = y % tileH;
+            uint32_t panel = y / tileH;
+            uint32_t yInTile = y % tileH;
 
             if (_geo.topology == LedTopology::COLS_SERP_TILED && (x & 1) != 0)
             {
                 yInTile = tileH - 1 - yInTile;
             }
 
-            uint16_t panelSize = static_cast<uint16_t>(_geo.width) * tileH;
-            index = panel * panelSize + static_cast<uint16_t>(x) * tileH + yInTile;
+            const uint32_t panelSize = w * tileH;
+            index = panel * panelSize + x * tileH + yInTile;
             break;
         }
 
         default:
-            index = (uint16_t)y * _geo.width + x;
+            index = y * w + x;
             break;
     }
 
     if (index >= _physicalLength) return 0xFFFF;
-    return index;
+    return static_cast<uint16_t>(index);
 }
 
 /**
@@ -865,30 +878,28 @@ uint16_t Segment::xyToIndex(uint8_t x, uint8_t y) const
  * Layout: z-layers stacked after each other, each layer uses xyToIndex().
  * Returns 0xFFFF for out-of-bounds or missing geometry.
  */
-uint16_t Segment::xyzToIndex(uint8_t x, uint8_t y, uint8_t z) const
+uint16_t Segment::xyzToIndex(uint16_t x, uint16_t y, uint8_t z) const
 {
     if (!_geo.is3D()) return 0xFFFF;
     if (z >= _geo.depth) return 0xFFFF;
+    if (x >= _geo.width || y >= _geo.height) return 0xFFFF;
 
-    uint16_t layerSize = (uint16_t)_geo.width * _geo.height;
+    const uint32_t w = _geo.width;
+    const uint32_t layerSize = w * _geo.height;
 
-    // Temporarily treat as 2D for the xy part
-    LedGeometry geo2d = _geo;
-    geo2d.depth = 0;
-
-    // Inline the 2D index calculation (can't call xyToIndex on modified geo)
-    uint16_t xyIdx;
+    // Each layer is wired as serpentine rows.
+    uint32_t xyIdx;
     if ((y & 1) == 0)
-        xyIdx = (uint16_t)y * _geo.width + x;
+        xyIdx = static_cast<uint32_t>(y) * w + x;
     else
-        xyIdx = (uint16_t)y * _geo.width + (_geo.width - 1 - x);
+        xyIdx = static_cast<uint32_t>(y) * w + (w - 1 - x);
 
-    uint16_t index = z * layerSize + xyIdx;
+    const uint32_t index = z * layerSize + xyIdx;
     if (index >= _physicalLength) return 0xFFFF;
-    return index;
+    return static_cast<uint16_t>(index);
 }
 
-bool Segment::setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b)
+bool Segment::setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b)
 {
     uint16_t idx = xyToIndex(x, y);
     if (idx == 0xFFFF) return false;
@@ -897,7 +908,7 @@ bool Segment::setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b)
     return setPixel(idx, r, g, b);
 }
 
-bool Segment::setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w)
+bool Segment::setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w)
 {
     uint16_t idx = xyToIndex(x, y);
     if (idx == 0xFFFF) return false;
@@ -906,7 +917,7 @@ bool Segment::setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b, 
     return setPixel(idx, r, g, b, w);
 }
 
-bool Segment::getPixelXY(uint8_t x, uint8_t y, uint8_t& r, uint8_t& g, uint8_t& b) const
+bool Segment::getPixelXY(uint16_t x, uint16_t y, uint8_t& r, uint8_t& g, uint8_t& b) const
 {
     uint16_t idx = xyToIndex(x, y);
     if (idx != 0xFFFF) idx = localToBandIndex(idx);
@@ -933,7 +944,7 @@ uint16_t Segment::getRenderHeight() const
     return _geo.height;
 }
 
-bool Segment::mapGlobalXYToLocal(uint16_t x, uint16_t y, uint8_t& localX, uint8_t& localY) const
+bool Segment::mapGlobalXYToLocal(uint16_t x, uint16_t y, uint16_t& localX, uint16_t& localY) const
 {
     if (_geo.is1D() || _geo.width == 0 || _geo.height == 0)
     {
@@ -944,8 +955,8 @@ bool Segment::mapGlobalXYToLocal(uint16_t x, uint16_t y, uint8_t& localX, uint8_
     if (_virtualTotalLength == 0)
     {
         if (x >= _geo.width || y >= _geo.height) return false;
-        localX = static_cast<uint8_t>(x);
-        localY = static_cast<uint8_t>(y);
+        localX = x;
+        localY = y;
         return true;
     }
 
@@ -972,20 +983,20 @@ bool Segment::mapGlobalXYToLocal(uint16_t x, uint16_t y, uint8_t& localX, uint8_
     }
 
     const uint16_t lx = x - panelStartX;
-    if (lx >= _geo.width || lx > 255 || y > 255)
+    if (lx >= _geo.width)
     {
         return false;
     }
 
-    localX = static_cast<uint8_t>(lx);
-    localY = static_cast<uint8_t>(y);
+    localX = lx;
+    localY = y;
     return true;
 }
 
 bool Segment::setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b)
 {
-    uint8_t localX = 0;
-    uint8_t localY = 0;
+    uint16_t localX = 0;
+    uint16_t localY = 0;
     if (!mapGlobalXYToLocal(x, y, localX, localY))
     {
         return false;
@@ -995,8 +1006,8 @@ bool Segment::setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uin
 
 bool Segment::setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w)
 {
-    uint8_t localX = 0;
-    uint8_t localY = 0;
+    uint16_t localX = 0;
+    uint16_t localY = 0;
     if (!mapGlobalXYToLocal(x, y, localX, localY))
     {
         return false;
@@ -1004,7 +1015,7 @@ bool Segment::setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uin
     return setPixelXY(localX, localY, r, g, b, w);
 }
 
-bool Segment::setPixelXYZ(uint8_t x, uint8_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b)
+bool Segment::setPixelXYZ(uint16_t x, uint16_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b)
 {
     uint16_t idx = xyzToIndex(x, y, z);
     if (idx == 0xFFFF) return false;

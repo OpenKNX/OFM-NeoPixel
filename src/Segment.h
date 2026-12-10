@@ -64,15 +64,13 @@ enum class LedTopology : uint8_t
 /**
  * @brief 2D/3D geometry of a segment.
  *
- * Stored compactly: width (Byte 12), height (Byte 13), depth (Byte 14)
- * in the segment's Flash union. All 0 / topology=LINEAR_1D = normal 1D segment.
- *
- * RAM cost: 5 bytes per Segment (uint8 width/height/depth + uint8 topology + 1 pad)
+ * Width and height are 16 bit (a column can hold more than 255 LEDs), depth stays 8 bit.
+ * All 0 / topology=LINEAR_1D = normal 1D segment.
  */
 struct LedGeometry
 {
-    uint8_t width = 0;  ///< Matrix columns (0 = not set / 1D)
-    uint8_t height = 0; ///< Matrix rows    (0 = not set / 1D)
+    uint16_t width = 0;  ///< Matrix columns (0 = not set / 1D)
+    uint16_t height = 0; ///< Matrix rows    (0 = not set / 1D)
     uint8_t depth = 0;  ///< Z-layers       (0 = not set / 2D or 1D)
     LedTopology topology = LedTopology::LINEAR_1D;
 
@@ -272,22 +270,24 @@ class Segment
      *
      * The physical LED chain is reinterpreted as a width×height grid.
      * Width × height must not exceed the segment length (endLed - startLed + 1).
+     * @return false (geometry cleared, segment stays 1D) if width × height exceeds max(segment length, 255 × 255)
      *
      * @param width   Number of columns (x-axis)
      * @param height  Number of rows    (y-axis)
      * @param t       Wiring topology (default: ROWS_SERPENTINE — most WS2812B panels)
      */
-    void setGeometry(uint8_t width, uint8_t height,
+    bool setGeometry(uint16_t width, uint16_t height,
                      LedTopology t = LedTopology::ROWS_SERPENTINE);
 
     /**
      * @brief Configure this segment as a 3D LED volume.
      * @param width   Columns (x)
      * @param height  Rows    (y)
-     * @param depth   Z-layers
+     * @param depth   Z-layers (tile height for the tiled topologies)
      * @param t       Wiring topology
+     * @return false (geometry cleared) if width × height exceeds max(segment length, 255 × 255)
      */
-    void setGeometry(uint8_t width, uint8_t height, uint8_t depth,
+    bool setGeometry(uint16_t width, uint16_t height, uint8_t depth,
                      LedTopology t = LedTopology::ROWS_SERPENTINE_3D);
 
     /** @brief Remove matrix geometry — segment behaves as plain 1D strip. */
@@ -304,14 +304,14 @@ class Segment
      * delegates to the standard setPixel(). Returns false if out of bounds
      * or if the segment has no 2D geometry configured.
      */
-    bool setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b);
-    bool setPixelXY(uint8_t x, uint8_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
+    bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b);
+    bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
 
     /**
      * @brief Read a pixel by local 2D coordinates.
      * @note Returns the stored value: segment brightness applied, reverse/mirror not undone.
      */
-    bool getPixelXY(uint8_t x, uint8_t y, uint8_t& r, uint8_t& g, uint8_t& b) const;
+    bool getPixelXY(uint16_t x, uint16_t y, uint8_t& r, uint8_t& g, uint8_t& b) const;
 
     /**
      * @brief Set a pixel in global 2D coordinates across a virtual band.
@@ -335,20 +335,20 @@ class Segment
     /**
      * @brief Set a pixel by 3D coordinates (x, y, z).
      */
-    bool setPixelXYZ(uint8_t x, uint8_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b);
+    bool setPixelXYZ(uint16_t x, uint16_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b);
 
     /**
      * @brief Convert 2D (x,y) to a linear segment index using the configured topology.
      * @return Linear index within the segment [0 .. physicalLength-1],
      *         or 0xFFFF if out of bounds / no geometry set.
      */
-    uint16_t xyToIndex(uint8_t x, uint8_t y) const;
+    uint16_t xyToIndex(uint16_t x, uint16_t y) const;
 
     /**
      * @brief Convert 3D (x,y,z) to a linear segment index.
      * @return Linear index, or 0xFFFF if out of bounds.
      */
-    uint16_t xyzToIndex(uint8_t x, uint8_t y, uint8_t z) const;
+    uint16_t xyzToIndex(uint16_t x, uint16_t y, uint8_t z) const;
 
     /**
      * @brief Convert a local index (e.g. from xyToIndex()) to the index setPixel()/getPixel() take.
@@ -560,7 +560,7 @@ class Segment
     Effect* _savedEffect = nullptr;   // DIRECT effect pointer before the EM took over
     bool _hasSavedState = false;      // true once a direct snapshot exists
     EffectState _state;               // Effect runtime variables (32 bytes)
-    LedGeometry _geo;                 // 2D/3D matrix geometry (5 bytes, default = 1D)
+    LedGeometry _geo;                 // 2D/3D matrix geometry (default = 1D)
     uint16_t _virtualTotalLength = 0; ///< Effektkette: total band length (0 = standalone)
     uint16_t _virtualOffset = 0;      ///< Effektkette: this segment's start in the band
 
@@ -590,5 +590,5 @@ class Segment
      * @return true if the pixel is within this segment's local window.
      */
     bool translateVirtualIndex(uint16_t& index) const;
-    bool mapGlobalXYToLocal(uint16_t x, uint16_t y, uint8_t& localX, uint8_t& localY) const;
+    bool mapGlobalXYToLocal(uint16_t x, uint16_t y, uint16_t& localX, uint16_t& localY) const;
 };

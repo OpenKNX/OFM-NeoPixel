@@ -3542,7 +3542,8 @@ bool NeoPixel::processSegCommand(const std::string& args)
         ConsoleArgStream geoArgs(args.c_str() + 4);
         geoArgs >> id >> w >> h >> a4 >> a5;
         const size_t n = geoArgs.count();
-        if (n < 3 || id < 0 || (uint32_t)id >= _manager->getSegmentCount() || w < 1 || h < 1)
+        if (n < 3 || id < 0 || (uint32_t)id >= _manager->getSegmentCount() || w < 1 || h < 1 || w > 16383 || h > 16383 ||
+            (n >= 5 && (a4 < 0 || a4 > 255)))
         {
             openknx.logger.log("Usage: neo seg geo <id> <w> <h> [topology]");
             openknx.logger.log("       neo seg geo <id> <w> <h> <tileDepth> <topology>   (tiled panels)");
@@ -3567,15 +3568,19 @@ bool NeoPixel::processSegCommand(const std::string& args)
             openknx.logger.logWithValues("Segment %d geometry cleared (back to 1D)", id);
             return true;
         }
-        if (n >= 5)
-            seg->setGeometry((uint8_t)w, (uint8_t)h, (uint8_t)a4, static_cast<LedTopology>(topo));
-        else
-            seg->setGeometry((uint8_t)w, (uint8_t)h, static_cast<LedTopology>(topo));
-
-        const uint16_t need = (uint16_t)w * (uint16_t)h;
-        if (need > seg->getLength())
-            openknx.logger.logWithValues("WARN: %dx%d=%d exceeds segment length %d (out-of-range pixels are clipped)",
-                                         w, h, (int)need, (int)seg->getLength());
+        const bool geoOk = (n >= 5)
+            ? seg->setGeometry((uint16_t)w, (uint16_t)h, (uint8_t)a4, static_cast<LedTopology>(topo))
+            : seg->setGeometry((uint16_t)w, (uint16_t)h, static_cast<LedTopology>(topo));
+        if (!geoOk)
+        {
+            openknx.logger.logWithValues("ERROR: %dx%d exceeds max(segment length %d, 255x255), segment %d stays 1D",
+                                         w, h, (int)seg->getPhysicalLength(), id);
+            return true;
+        }
+        const uint32_t need = (uint32_t)w * (uint32_t)h;
+        if (need > seg->getPhysicalLength())
+            openknx.logger.logWithValues("WARN: %dx%d=%lu exceeds segment length %d (out-of-range pixels are clipped)",
+                                         w, h, (unsigned long)need, (int)seg->getPhysicalLength());
         openknx.logger.logWithValues("Segment %d geometry set: %dx%d topology=%d%s",
                                      id, w, h, (int)topo, (n >= 5) ? " (tiled, depth set)" : "");
         return true;
@@ -3625,7 +3630,7 @@ bool NeoPixel::processSegListCommand()
 
                 // Geometry summary: "1D" or "WxH tN" (N = topology id)
                 const auto& geo = seg->getGeometry();
-                char geoBuf[12];
+                char geoBuf[20];
                 if (geo.is1D())
                     snprintf(geoBuf, sizeof(geoBuf), "1D");
                 else
