@@ -14,6 +14,7 @@
 #include "NeoPixelManager.h"
 #include "OpenKNX.h"
 #include "effects/EffectPool.h" // Effect Pool for LED effects
+#include <functional>
 
 #define NeoPixel_Display_Name "NeoPixel" // Display name
 #define NeoPixel_Display_Version "1.0.0" // Display version
@@ -100,6 +101,13 @@ class NeoPixel : public OpenKNX::Module
     inline uint32_t getUpdateInterval() const { return _updateInterval; }
     float getActualFps() const;
 
+    /**
+     * @brief Check that tells whether the application still holds a strip, virtual strip or segment
+     * @note The console delete commands refuse an object the check reports; the application keeps raw pointers to them.
+     */
+    using InUseCheck = std::function<bool(const void* object)>;
+    inline void setInUseCheck(InUseCheck check) { _inUseCheck = std::move(check); }
+
   private:
     NeoPixelManager* _manager; // NeoPixel Manager instance
     bool _initialized;         // Initialization flag
@@ -109,6 +117,9 @@ class NeoPixel : public OpenKNX::Module
     uint32_t _fpsCounter;      // Frame counter for FPS measurement
     uint32_t _fpsLastMeasure;  // Last FPS measurement timestamp
     float _measuredFps;        // Measured FPS (updated every second)
+    InUseCheck _inUseCheck;    // Application check for held objects (console delete commands)
+
+    inline bool isInUse(const void* object) const { return object && _inUseCheck && _inUseCheck(object); }
 
     // =============================================================================
     // Console command handlers - Core (always available)

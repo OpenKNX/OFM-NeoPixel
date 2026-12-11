@@ -3116,6 +3116,12 @@ bool NeoPixel::processPhysDelCommand(const std::string& args)
         return true;
     }
 
+    if (isInUse(strip))
+    {
+        openknx.logger.logWithValues("ERROR: Physical strip [%d] belongs to the application configuration, not removed!", physId);
+        return true;
+    }
+
     // Check if strip is attached to any virtual strip
     uint32_t vCount = _manager->getVirtualStripCount();
     for (uint32_t i = 0; i < vCount; i++)
@@ -3347,6 +3353,19 @@ bool NeoPixel::processVirtDelCommand(const std::string& args)
     if (!vstrip)
     {
         openknx.logger.logWithValues("ERROR: Virtual strip [%d] not found!", virtId);
+        return true;
+    }
+
+    // Removing a virtual strip deletes its segments too: refuse if the application holds either
+    bool inUse = isInUse(vstrip);
+    for (uint32_t i = 0; !inUse && i < _manager->getSegmentCount(); i++)
+    {
+        Segment* seg = _manager->getSegment(i);
+        inUse = seg && seg->getVirtualStrip() == vstrip && isInUse(seg);
+    }
+    if (inUse)
+    {
+        openknx.logger.logWithValues("ERROR: Virtual strip [%d] or one of its segments belongs to the application configuration, not removed!", virtId);
         return true;
     }
 
@@ -3724,6 +3743,12 @@ bool NeoPixel::processSegDelCommand(const std::string& args)
     if (!seg)
     {
         openknx.logger.logWithValues("ERROR: Segment [%d] not found!", segId);
+        return true;
+    }
+
+    if (isInUse(seg))
+    {
+        openknx.logger.logWithValues("ERROR: Segment [%d] belongs to the application configuration, not removed!", segId);
         return true;
     }
 
