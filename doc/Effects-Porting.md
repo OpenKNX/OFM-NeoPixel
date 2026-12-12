@@ -104,7 +104,7 @@ public:
         // Effect writes to segment
         for (uint16_t i = 0; i < length; i++) {
             uint8_t hue = _hueOffset + (i * 255 / length);
-            uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, config.intensity);
+            uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, 255); // full level, setPixel() applies the segment brightness
             segment->setPixel(i, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
         }
         
@@ -303,8 +303,8 @@ void update(Segment* segment, uint32_t deltaTime) override {
     auto& config = segment->getConfig();
     uint16_t length = segment->getLength();
     
-    // Use config.intensity as brightness (0-255)
-    uint8_t brightness = config.intensity;
+    // Full level: Segment::setPixel() applies the segment brightness
+    uint8_t brightness = 255;
     
     // Port fill_rainbow logic
     for (uint16_t i = 0; i < length; i++) {
@@ -425,10 +425,7 @@ public:
         uint8_t g = config.g;
         uint8_t b = config.b;
         
-        // Apply brightness
-        r = FastLEDMath::scale8(r, config.intensity);
-        g = FastLEDMath::scale8(g, config.intensity);
-        b = FastLEDMath::scale8(b, config.intensity);
+        // Full level: Segment::setPixel() applies the segment brightness
         
         // Fill segment
         for (uint16_t i = 0; i < length; i++) {
@@ -482,9 +479,6 @@ public:
             // Simplified without palette (or port palette system)
             uint8_t hue = _gHue + (i * 2);
             uint8_t brightness = beat - _gHue + (i * 10);
-            
-            // Scale by master brightness
-            brightness = FastLEDMath::scale8(brightness, config.intensity);
             
             uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, brightness);
             
@@ -562,7 +556,6 @@ public:
         
         auto& config = segment->getConfig();
         uint16_t length = segment->getLength();
-        uint8_t masterBrightness = config.intensity;
         
         // Direct port of FastLED logic (use FastLEDMath::)
         uint8_t sat8 = FastLEDMath::beatsin88(87, 220, 250);
@@ -591,9 +584,6 @@ public:
             uint8_t bri8 = (uint32_t)(((uint32_t)bri16) * brightdepth) / 65536;
             bri8 += (255 - brightdepth);
             
-            // Apply master brightness scaling
-            bri8 = FastLEDMath::scale8(bri8, masterBrightness);
-            
             uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue8, sat8, bri8);
             
             segment->setPixel(i,
@@ -618,7 +608,7 @@ public:
 2. `FastLED` functions → `FastLEDMath::` functions
 3. `leds[i]` → `segment->setPixel(i, r, g, b)`
 4. `CRGB` → manual RGB extraction
-5. Added `masterBrightness` scaling
+5. Full level output: `Segment::setPixel()` applies the segment brightness
 
 ---
 
@@ -773,19 +763,19 @@ If colors/timing differ, check:
 
 ## Common Pitfalls
 
-### 1. Forgetting to Scale Brightness
+### 1. Scaling by config.intensity
 
 **Problem:**
 ```cpp
-// Effect ignores segment brightness!
-uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, 255);
+// config.intensity defaults to 128: the effect runs at half level
+uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, config.intensity);
 ```
 
 **Solution:**
 ```cpp
-// Always use config.intensity
-uint8_t brightness = config.intensity;
-uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, brightness);
+// Render at full level; Segment::setPixel() applies the segment brightness.
+// config.intensity belongs to effects that expose it as their own parameter (Candle, Lightning).
+uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, 255);
 ```
 
 ---
@@ -1027,7 +1017,7 @@ instance on a segment when the pool instance already renders another segment.
 1. **Add logging:**
    ```cpp
    void update(Segment* segment, uint32_t deltaTime) override {
-       logDebugP("Effect: hue=%u, brightness=%u", _hue, config.intensity);
+       logDebugP("Effect: hue=%u, brightness=%u", _hue, config.brightness);
        // ...
    }
    ```

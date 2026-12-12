@@ -13,7 +13,8 @@ Notes:
 
 - **Speed** always means: low value = slow, high value = fast.
 - **Hue** is a color value from 0–255 (0 = red, approx. 85 = green, approx. 170 = blue).
-- **Brightness / Intensity** controls how brightly the effect glows.
+- Effects render at full level; the segment brightness dims them. An **Intensity** option (Lightning, Candle,
+  Aurora 2D) belongs to that effect only.
 - A **switch** (On/Off) turns a function on or off.
 - Most effects use the base color configured in the segment; if it is
   black (all channels 0), many effects automatically produce rainbow colors.
