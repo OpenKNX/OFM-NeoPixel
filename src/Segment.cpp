@@ -2,6 +2,7 @@
 #include "OpenKNX.h"
 #include "effects/Effect.h"
 #include "effects/EffectPool.h"
+#include "effects/EffectGrid.h"
 #include <Arduino.h>
 #include <stdlib.h>
 
@@ -112,13 +113,7 @@ Segment::~Segment()
     _effect = nullptr;
 }
 
-// Heap left free when a segment allocates its own effect instance. OFM-FileTransferModule allocates
-// at runtime ~43.7 KiB for the ESP gzip OTA unpack (32 KiB window + 10.7 KiB tinfl + 1 KiB input)
-// and ~38 KiB for the delta update (32 KiB window + 1 KiB input + 1.3 KiB uzlib + 4 KiB slice).
-// freeMemory() reports the total free heap, not the largest free block.
-#ifndef NEOPIXEL_EFFECT_INSTANCE_HEAP_RESERVE
-    #define NEOPIXEL_EFFECT_INSTANCE_HEAP_RESERVE (48u * 1024u)
-#endif
+// NEOPIXEL_EFFECT_INSTANCE_HEAP_RESERVE: heap left free for an own effect instance (effects/EffectGrid.h)
 
 // One warning until the next successful allocation, not one per effect selection.
 static bool s_instanceFallbackLogged = false;

@@ -972,10 +972,20 @@ Rules:
   heap, not the largest free block.
 - Fresh start: taking over a free pool instance, a new own instance and `resetEffectState()` (fresh
   effect or cue start) all start the members from the constructor state; `resetEffectState()`
-  reconstructs the rendering instance in place (`reconstruct()`, no heap). A pool instance shared
+  reconstructs the rendering instance in place (`reconstruct()`; no new instance, an `EffectBuffer` member
+  is freed and allocated again on the next frame). A pool instance shared
   for lack of heap is not reconstructed, because another segment renders with it. Pause/resume and
   `setEffect(sameEffect, false)` keep the members. Every re-enter of the product (`resetEffectState()`
   + `enterEffect()`, e.g. ON after OFF, scene recall, EM stop) is a fresh start.
+- A buffer whose size depends on the geometry (heat, cells, trail, playfield, rain columns) is an
+  `EffectBuffer` member (`effects/EffectGrid.h`) sized to the segment, never a fixed maximum, and
+  resized only when the geometry changes or the instance is fresh, never per frame (a pool instance
+  shared for lack of heap by two segments of different geometry refits and starts over on each
+  switch). A loop over the geometry (also once per event: a new piece, a restart) stays linear in
+  the cells; a backlog of simulation steps is capped per frame. A cell grid uses
+  `EffectGrid::fit()` (refit when `fitsMatrix()` fails): it takes one cell per LED
+  while the free heap keeps `NEOPIXEL_EFFECT_INSTANCE_HEAP_RESERVE`, otherwise `scale` x `scale` LEDs per
+  cell (`fillCell()` paints the block); without a grid (`valid()` false) the effect clears the segment.
 - `getEffect()` always returns the pool instance (type identity for `EffectPool` comparisons).
   `isDone()` and the parameter API can be called on the pool instance: they must not use members.
   Code outside the Segment runs `onEnter()` via `Segment::enterEffect()`, which calls it on the

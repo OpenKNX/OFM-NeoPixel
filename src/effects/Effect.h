@@ -15,6 +15,8 @@
  * - State that does not fit (buffers): members plus EFFECT_PER_SEGMENT_INSTANCE(Type);
  *   a segment gets its own instance when the pool instance already renders another segment.
  *   The rendering instance is reconstructed (fresh state) on Segment::resetEffectState().
+ * - Buffers sized by the matrix: EffectBuffer + EffectGrid (EffectGrid.h), allocated on the
+ *   first frame after a geometry change or reconstruct, never per frame.
  * - Everything else is member-free: one pool instance (EffectPool) serves all segments.
  * - isDone() and the parameter API can be called on the pool instance: they must not use
  *   members. Callers outside the Segment run onEnter() via Segment::enterEffect().
@@ -105,7 +107,7 @@ class Segment;
 
 /**
  * @brief Mark an effect whose members hold per-segment state (buffers).
- * @note Use inside the public section; storage is allocated by the Segment at effect selection, never per frame.
+ * @note Use inside the public section; the instance is allocated by the Segment at effect selection, never per frame.
  */
 #define EFFECT_PER_SEGMENT_INSTANCE(Type)                                                          \
     size_t instanceSize() const override                                                           \
