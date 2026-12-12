@@ -6,31 +6,53 @@
 
 #include "../Segment.h"
 #include "Effect.h"
+#include "EffectGrid.h"
 #include "FastLEDMath.h"
 
 class Matrix2DEffect : public Effect
 {
   private:
-    static constexpr uint16_t MAX_COLS = 255;
-    uint16_t _headY[MAX_COLS] = {0};
-    uint8_t _trailLen[MAX_COLS] = {0};
-    uint8_t _colActive[MAX_COLS] = {0};
-    uint8_t _colGold[MAX_COLS] = {0};
+    // Rain state per drop column on the heap: one per LED column, colScale adjacent columns per drop when the heap is short
+    EffectBuffer _mem;
+    uint16_t* _headY = nullptr;
+    uint8_t* _trailLen = nullptr;
+    uint8_t* _colActive = nullptr;
+    uint8_t* _colGold = nullptr;
+    uint16_t _cols = 0;     // drop columns (0 = no state)
+    uint16_t _colScale = 1; // LED columns per drop column
     uint32_t _accumMs = 0;
     uint16_t _lastW = 0;
     uint16_t _lastH = 0;
 
     void resetColumns(uint16_t w, uint16_t h, uint8_t palette)
     {
-        for (uint16_t x = 0; x < MAX_COLS; x++)
-        {
-            _headY[x] = 0;
-            _trailLen[x] = 0;
-            _colActive[x] = 0;
-            _colGold[x] = (palette == 1) ? 1 : ((palette == 2) ? (FastLEDMath::random8() & 0x01) : 0);
-        }
         _lastW = w;
         _lastH = h;
+        _cols = 0;
+        const size_t budget = _mem.available(); // one heap query; reserve() checks again
+        for (uint16_t s = 1; s <= w; s++)
+        {
+            const uint16_t cols = static_cast<uint16_t>((w + s - 1) / s);
+            const size_t bytes = static_cast<size_t>(cols) * (sizeof(uint16_t) + 3);
+            if (bytes > budget || !_mem.reserve(bytes)) continue;
+            _cols = cols;
+            _colScale = s;
+            _headY = reinterpret_cast<uint16_t*>(_mem.data());
+            _trailLen = reinterpret_cast<uint8_t*>(_headY + cols);
+            _colActive = _trailLen + cols;
+            _colGold = _colActive + cols;
+            break;
+        }
+        for (uint16_t x = 0; x < _cols; x++)
+            _colGold[x] = (palette == 1) ? 1 : ((palette == 2) ? (FastLEDMath::random8() & 0x01) : 0);
+    }
+
+    /** @brief Pixel of one drop column: its LED columns, clipped to the render width */
+    void setColumnPixel(Segment* segment, uint16_t col, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint16_t renderW) const
+    {
+        const uint32_t x0 = static_cast<uint32_t>(col) * _colScale;
+        for (uint32_t x = x0; x < x0 + _colScale && x < renderW; x++)
+            segment->setPixelGlobalXY(static_cast<uint16_t>(x), y, r, g, b);
     }
 
     static uint16_t mapU16(uint16_t value, uint16_t inMin, uint16_t inMax, uint16_t outMin, uint16_t outMax)
@@ -203,11 +225,9 @@ class Matrix2DEffect : public Effect
         const auto& geo = segment->getGeometry();
         if (geo.is1D()) return;
 
-        uint16_t renderW = segment->getRenderWidth();
-        uint16_t renderH = segment->getRenderHeight();
+        const uint16_t renderW = segment->getRenderWidth();
+        const uint16_t renderH = segment->getRenderHeight();
         if (renderW == 0 || renderH < 2) return;
-        const uint16_t clearW = renderW; // columns beyond MAX_COLS get no rain, but are cleared
-        if (renderW > MAX_COLS) renderW = MAX_COLS;
 
         auto& cfg = segment->getConfig();
         uint8_t speed = cfg.speed ? cfg.speed : 80;
@@ -219,14 +239,23 @@ class Matrix2DEffect : public Effect
         {
             resetColumns(renderW, renderH, palette);
         }
+        if (_cols == 0)
+        {
+            // Not even one drop column fits the heap: dark instead of the previous effect's last frame
+            for (uint16_t y = 0; y < renderH; y++)
+                for (uint16_t x = 0; x < renderW; x++)
+                    segment->setPixelGlobalXY(x, y, 0, 0, 0);
+            return;
+        }
 
         uint16_t stepMs = mapU16(speed, 1, 255, 200, 24);
         _accumMs += deltaTime;
 
-        while (_accumMs >= stepMs)
+        // At most 4 steps per frame: a wide matrix after a long frame does not stall the loop
+        for (uint8_t steps = 0; _accumMs >= stepMs && steps < 4; steps++)
         {
             _accumMs -= stepMs;
-            for (uint16_t x = 0; x < renderW; x++)
+            for (uint16_t x = 0; x < _cols; x++)
             {
                 if (!_colActive[x])
                 {
@@ -247,12 +276,13 @@ class Matrix2DEffect : public Effect
                 }
             }
         }
+        if (_accumMs >= stepMs) _accumMs = 0; // drop the backlog
 
         for (uint16_t y = 0; y < renderH; y++)
-            for (uint16_t x = 0; x < clearW; x++)
+            for (uint16_t x = 0; x < renderW; x++)
                 segment->setPixelGlobalXY(x, y, 0, 0, 0);
 
-        for (uint16_t x = 0; x < renderW; x++)
+        for (uint16_t x = 0; x < _cols; x++)
         {
             if (!_colActive[x]) continue;
 
@@ -276,7 +306,7 @@ class Matrix2DEffect : public Effect
                     g = 255;
                     b = gold ? 180 : 210;
                 }
-                segment->setPixelGlobalXY(x, static_cast<uint16_t>(yy), r, g, b);
+                setColumnPixel(segment, x, static_cast<uint16_t>(yy), r, g, b, renderW);
             }
         }
 
