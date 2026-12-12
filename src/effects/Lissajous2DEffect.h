@@ -18,6 +18,7 @@
 #pragma once
 #include "../Segment.h"
 #include "Effect.h"
+#include "EffectGrid.h"
 #include "FastLEDMath.h"
 #include <string.h>
 
@@ -26,11 +27,29 @@ class Lissajous2DEffect : public Effect
   private:
     uint32_t _timebase = 0;
 
-    static constexpr size_t MAX_GRID_SIZE = 1024; // 32x32 max
-    static constexpr uint16_t MAX_GRID_DIM = 255; // grid size is stored in 8 bit
-    uint8_t _trail[MAX_GRID_SIZE] = {0};
-    uint8_t _gridWidth = 0;
-    uint8_t _gridHeight = 0;
+    // Trail brightness per cell on the heap: one per LED, scale x scale LEDs per cell when the heap is short
+    EffectBuffer _trail;
+    EffectGrid _grid;
+
+    /** @brief Light the cells of a line (Bresenham), so the curve stays closed on large matrices */
+    void plotLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+    {
+        uint8_t* trail = _trail.data();
+        const int32_t w = _grid.width;
+        const int32_t dx = (x1 > x0) ? x1 - x0 : x0 - x1;
+        const int32_t dy = (y1 > y0) ? y0 - y1 : y1 - y0; // negative
+        const int32_t sx = (x0 < x1) ? 1 : -1;
+        const int32_t sy = (y0 < y1) ? 1 : -1;
+        int32_t err = dx + dy;
+        while (true)
+        {
+            trail[static_cast<size_t>(y0) * w + x0] = 255;
+            if (x0 == x1 && y0 == y1) break;
+            const int32_t e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+    }
 
     static uint32_t mapLinear(uint32_t value, uint32_t inMin, uint32_t inMax, uint32_t outMin, uint32_t outMax)
     {
@@ -181,19 +200,13 @@ class Lissajous2DEffect : public Effect
         if (!segment) return;
         const auto& geo = segment->getGeometry();
         if (geo.is1D() || geo.width < 2 || geo.height < 2) return;
-        // Matrix too large for the grid: dark instead of the previous effect's last frame
-        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM ||
-            (static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE)
+
+        if (!_grid.fitsMatrix(geo.width, geo.height)) _grid.fit(_trail, geo.width, geo.height, 1); // zeroes the trail
+        if (!_grid.valid())
         {
+            // Not even the coarsest grid fits the heap: dark instead of the previous effect's last frame
             segment->clear();
             return;
-        }
-
-        if (_gridWidth != geo.width || _gridHeight != geo.height)
-        {
-            _gridWidth = static_cast<uint8_t>(geo.width);
-            _gridHeight = static_cast<uint8_t>(geo.height);
-            memset(_trail, 0, sizeof(_trail));
         }
 
         _timebase += deltaTime;
@@ -202,26 +215,32 @@ class Lissajous2DEffect : public Effect
         const uint8_t baseHue = cfg.option1;
         const uint8_t freqA = cfg.option2 ? cfg.option2 : 3;
         const uint8_t freqB = cfg.option3 ? cfg.option3 : 2;
-        const uint16_t w = _gridWidth;
-        const uint16_t h = _gridHeight;
-        const size_t cells = static_cast<size_t>(w) * h;
+        const uint16_t w = _grid.width;
+        const uint16_t h = _grid.height;
+        const size_t cells = _grid.cells();
+        uint8_t* trail = _trail.data();
 
         // Fade the existing trail.
         for (size_t i = 0; i < cells; i++)
-            _trail[i] = FastLEDMath::fadeToBlackBy(_trail[i], 40);
+            trail[i] = FastLEDMath::fadeToBlackBy(trail[i], 40);
 
         // Re-draw the full figure; the drifting phase morphs it each frame.
         const uint32_t spd = mapLinear(cfg.speed, 1, 255, 1, 24);
         const uint8_t phase = static_cast<uint8_t>((_timebase * spd) >> 10);
 
-        for (uint16_t t = 0; t < 256; t += 2)
+        // 128 samples of the closed curve, joined by lines: closed on any matrix size
+        int32_t prevX = -1, prevY = -1;
+        for (uint16_t t = 0; t <= 256; t += 2)
         {
             const uint8_t tt = static_cast<uint8_t>(t);
             const uint8_t px = FastLEDMath::sin8(static_cast<uint8_t>(freqA * tt));
             const uint8_t py = FastLEDMath::sin8(static_cast<uint8_t>(freqB * tt + phase));
-            const uint8_t x = static_cast<uint8_t>((static_cast<uint16_t>(px) * (w - 1)) / 255);
-            const uint8_t y = static_cast<uint8_t>((static_cast<uint16_t>(py) * (h - 1)) / 255);
-            _trail[static_cast<size_t>(y) * w + x] = 255;
+            const int32_t x = static_cast<int32_t>((static_cast<uint32_t>(px) * (w - 1)) / 255);
+            const int32_t y = static_cast<int32_t>((static_cast<uint32_t>(py) * (h - 1)) / 255);
+            if (prevX < 0) trail[static_cast<size_t>(y) * w + x] = 255;
+            else plotLine(prevX, prevY, x, y);
+            prevX = x;
+            prevY = y;
         }
 
         // Render the trail buffer.
@@ -229,15 +248,15 @@ class Lissajous2DEffect : public Effect
         {
             for (uint16_t x = 0; x < w; x++)
             {
-                const uint8_t v = _trail[static_cast<size_t>(y) * w + x];
+                const uint8_t v = trail[static_cast<size_t>(y) * w + x];
                 if (!v)
                 {
-                    segment->setPixelXY(x, y, 0, 0, 0);
+                    _grid.fillCell(segment, x, y, 0, 0, 0);
                     continue;
                 }
                 const uint8_t hue = static_cast<uint8_t>(baseHue + (255 - v) / 4);
                 const uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, v);
-                segment->setPixelXY(x, y, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+                _grid.fillCell(segment, x, y, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
             }
         }
     }
