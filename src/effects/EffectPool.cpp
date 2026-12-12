@@ -128,6 +128,18 @@
         #include "TwinkleFoxEffect.h"
     #endif
 
+    #ifndef NEOPIXEL_DISABLE_FIREWORKS
+        #include "FireworksEffect.h"
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_PACIFICA
+        #include "PacificaEffect.h"
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_BOUNCINGBALLS
+        #include "BouncingBallsEffect.h"
+    #endif
+
 #endif // NEOPIXEL_MINIMAL_EFFECTS
 
     // 2D effects (always included unless explicitly disabled)
@@ -256,6 +268,18 @@ static CandleEffect* s_candle = nullptr;
 
     #ifndef NEOPIXEL_DISABLE_TWINKLEFOX
 static TwinkleFoxEffect* s_twinkleFox = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_FIREWORKS
+static FireworksEffect* s_fireworks = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_PACIFICA
+static PacificaEffect* s_pacifica = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_BOUNCINGBALLS
+static BouncingBallsEffect* s_bouncingBalls = nullptr;
     #endif
 
 #endif // NEOPIXEL_MINIMAL_EFFECTS
@@ -577,6 +601,30 @@ Effect* EffectPool::getTwinkleFox()
 }
     #endif
 
+    #ifndef NEOPIXEL_DISABLE_FIREWORKS
+Effect* EffectPool::getFireworks()
+{
+    if (!s_fireworks) s_fireworks = new FireworksEffect();
+    return s_fireworks;
+}
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_PACIFICA
+Effect* EffectPool::getPacifica()
+{
+    if (!s_pacifica) s_pacifica = new PacificaEffect();
+    return s_pacifica;
+}
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_BOUNCINGBALLS
+Effect* EffectPool::getBouncingBalls()
+{
+    if (!s_bouncingBalls) s_bouncingBalls = new BouncingBallsEffect();
+    return s_bouncingBalls;
+}
+    #endif
+
 #endif // NEOPIXEL_MINIMAL_EFFECTS
 
 // ── 2D effects ───────────────────────────────────────────────────────────────
@@ -868,6 +916,18 @@ Effect* EffectPool::getEffectByIndex(uint8_t index)
 
 #if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_TWINKLEFOX)
     if (index == n) return getTwinkleFox();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_FIREWORKS)
+    if (index == n) return getFireworks();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_PACIFICA)
+    if (index == n) return getPacifica();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_BOUNCINGBALLS)
+    if (index == n) return getBouncingBalls();
 #endif
     n++;
 

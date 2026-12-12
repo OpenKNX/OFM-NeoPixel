@@ -139,6 +139,9 @@ class EffectPool
     static Effect* getGradient();
     static Effect* getCandle();
     static Effect* getTwinkleFox();
+    static Effect* getFireworks();
+    static Effect* getPacifica();
+    static Effect* getBouncingBalls();
     // 2D effects
     static Effect* getScrollText();
     static Effect* getClock2D();
