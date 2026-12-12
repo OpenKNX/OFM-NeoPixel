@@ -17,6 +17,7 @@
 #pragma once
 #include "../Segment.h"
 #include "Effect.h"
+#include "EffectGrid.h"
 #include "FastLEDMath.h"
 #include <string.h>
 
@@ -27,24 +28,38 @@ class Snake2DEffect : public Effect
 
     struct SnakeSegment
     {
-        uint8_t x;
-        uint8_t y;
+        uint16_t x;
+        uint16_t y;
     };
 
-    static constexpr size_t MAX_SNAKE_SIZE = 255;
-    SnakeSegment _snake[MAX_SNAKE_SIZE];
+    SnakeSegment* _snake = nullptr; // body, head first; up to one segment per cell (in _mem)
     size_t _snakeLength = 0;
     uint8_t _direction = 0; // 0=right, 1=down, 2=left, 3=up
 
     bool _foodExists = false;
-    uint8_t _foodX = 0;
-    uint8_t _foodY = 0;
+    uint16_t _foodX = 0;
+    uint16_t _foodY = 0;
 
-    static constexpr size_t MAX_GRID_SIZE = 1024;
-    static constexpr uint16_t MAX_GRID_DIM = 255; // cell coordinates are stored in 8 bit
-    bool _gridOccupied[MAX_GRID_SIZE] = {false};
-    uint8_t _gridWidth = 0;
-    uint8_t _gridHeight = 0;
+    // Cells on the heap, one per LED (scale x scale LEDs per cell when the heap is short): occupancy, then the body
+    EffectBuffer _mem;
+    EffectGrid _grid;
+    uint8_t* _gridOccupied = nullptr;
+    uint16_t _gridWidth = 0;
+    uint16_t _gridHeight = 0;
+
+    void fitGrid(uint16_t mw, uint16_t mh)
+    {
+        _snake = nullptr;
+        _gridOccupied = nullptr;
+        _gridWidth = _gridHeight = 0;
+        _snakeLength = 0;
+        _foodExists = false;
+        if (!_grid.fit(_mem, mw, mh, 1 + sizeof(SnakeSegment))) return;
+        _gridWidth = _grid.width;
+        _gridHeight = _grid.height;
+        _snake = reinterpret_cast<SnakeSegment*>(_mem.data()); // first: 2-byte aligned
+        _gridOccupied = _mem.data() + _grid.cells() * sizeof(SnakeSegment);
+    }
 
     // Supports inverted output ranges (outMax < outMin) — plain unsigned math
     // underflows there and produced garbage step times.
@@ -61,42 +76,30 @@ class Snake2DEffect : public Effect
 
     void resetState(Segment* segment)
     {
-        const auto& geo = segment->getGeometry();
-        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM)
-        {
-            _gridWidth = 0;
-            _gridHeight = 0;
-            _snakeLength = 0;
-            _foodExists = false;
-            return;
-        }
-        _gridWidth = static_cast<uint8_t>(geo.width);
-        _gridHeight = static_cast<uint8_t>(geo.height);
-
-        if (_gridWidth < 2 || _gridHeight < 2 ||
-            (static_cast<size_t>(_gridWidth) * _gridHeight) > MAX_GRID_SIZE)
+        (void)segment;
+        if (!_grid.valid())
         {
             _snakeLength = 0;
             _foodExists = false;
             return;
         }
 
-        uint8_t startY = _gridHeight / 2;
-        uint8_t startX = (_gridWidth >= 3) ? 2 : 1;
+        uint16_t startY = _gridHeight / 2;
+        uint16_t startX = (_gridWidth >= 3) ? 2 : 1;
 
         _snakeLength = (_gridWidth >= 3) ? 3 : 2;
         _snake[0] = {startX, startY};
-        _snake[1] = {static_cast<uint8_t>(startX - 1), startY};
+        _snake[1] = {static_cast<uint16_t>(startX - 1), startY};
         if (_snakeLength > 2)
         {
-            _snake[2] = {static_cast<uint8_t>(startX - 2), startY};
+            _snake[2] = {static_cast<uint16_t>(startX - 2), startY};
         }
 
         _direction = 0;
-        memset(_gridOccupied, false, sizeof(_gridOccupied));
+        memset(_gridOccupied, 0, _grid.cells());
         for (size_t i = 0; i < _snakeLength; i++)
         {
-            _gridOccupied[_snake[i].y * _gridWidth + _snake[i].x] = true;
+            _gridOccupied[_snake[i].y * _gridWidth + _snake[i].x] = 1;
         }
 
         // _lastUpdate is a delta-time accumulator used by update2D().
@@ -129,7 +132,7 @@ class Snake2DEffect : public Effect
     // steer into a wall or the own body if a free neighbour exists.
     // (The old greedy version happily made 180° turns into the snake's neck,
     // causing constant game resets.)
-    void chooseDirectionTowardsFood(uint8_t headX, uint8_t headY)
+    void chooseDirectionTowardsFood(uint16_t headX, uint16_t headY)
     {
         static constexpr int8_t DX[4] = {1, 0, -1, 0};
         static constexpr int8_t DY[4] = {0, 1, 0, -1};
@@ -179,9 +182,9 @@ class Snake2DEffect : public Effect
         }
 
         uint16_t freeCount = 0;
-        for (uint8_t y = 0; y < _gridHeight; y++)
+        for (uint16_t y = 0; y < _gridHeight; y++)
         {
-            for (uint8_t x = 0; x < _gridWidth; x++)
+            for (uint16_t x = 0; x < _gridWidth; x++)
             {
                 if (!_gridOccupied[y * _gridWidth + x]) freeCount++;
             }
@@ -195,9 +198,9 @@ class Snake2DEffect : public Effect
 
         uint16_t target = FastLEDMath::random16(freeCount);
         uint16_t seen = 0;
-        for (uint8_t y = 0; y < _gridHeight; y++)
+        for (uint16_t y = 0; y < _gridHeight; y++)
         {
-            for (uint8_t x = 0; x < _gridWidth; x++)
+            for (uint16_t x = 0; x < _gridWidth; x++)
             {
                 if (_gridOccupied[y * _gridWidth + x]) continue;
                 if (seen == target)
@@ -250,11 +253,11 @@ class Snake2DEffect : public Effect
             }
         }
 
-        bool ate = (_foodExists && static_cast<uint8_t>(nx) == _foodX && static_cast<uint8_t>(ny) == _foodY);
+        bool ate = (_foodExists && static_cast<uint16_t>(nx) == _foodX && static_cast<uint16_t>(ny) == _foodY);
 
         if (ate)
         {
-            if (_snakeLength < MAX_SNAKE_SIZE)
+            if (_snakeLength < _grid.cells())
             {
                 _snake[_snakeLength] = _snake[_snakeLength - 1];
                 _snakeLength++;
@@ -262,13 +265,13 @@ class Snake2DEffect : public Effect
         }
 
         memmove(&_snake[1], &_snake[0], (_snakeLength - 1) * sizeof(SnakeSegment));
-        _snake[0].x = static_cast<uint8_t>(nx);
-        _snake[0].y = static_cast<uint8_t>(ny);
+        _snake[0].x = static_cast<uint16_t>(nx);
+        _snake[0].y = static_cast<uint16_t>(ny);
 
-        memset(_gridOccupied, false, sizeof(_gridOccupied));
+        memset(_gridOccupied, 0, _grid.cells());
         for (size_t i = 0; i < _snakeLength; i++)
         {
-            _gridOccupied[_snake[i].y * _gridWidth + _snake[i].x] = true;
+            _gridOccupied[_snake[i].y * _gridWidth + _snake[i].x] = 1;
         }
 
         if (ate)
@@ -282,7 +285,7 @@ class Snake2DEffect : public Effect
         }
     }
 
-    uint8_t getBodyHue(uint8_t index, const EffectConfig& cfg) const
+    uint8_t getBodyHue(uint32_t index, const EffectConfig& cfg) const
     {
         uint8_t bodyMode = cfg.option2;
         uint8_t bodyHue = cfg.option3;
@@ -300,11 +303,11 @@ class Snake2DEffect : public Effect
 
     void draw(Segment* segment)
     {
-        for (uint8_t y = 0; y < _gridHeight; y++)
+        for (uint16_t y = 0; y < _gridHeight; y++)
         {
-            for (uint8_t x = 0; x < _gridWidth; x++)
+            for (uint16_t x = 0; x < _gridWidth; x++)
             {
-                segment->setPixelXY(x, y, 0, 0, 0);
+                _grid.fillCell(segment, x, y, 0, 0, 0);
             }
         }
 
@@ -313,7 +316,7 @@ class Snake2DEffect : public Effect
         if (_foodExists)
         {
             uint32_t foodRgb = FastLEDMath::hsv2rgb_rainbow(0, 255, 255);
-            segment->setPixelXY(_foodX, _foodY,
+            _grid.fillCell(segment, _foodX, _foodY,
                 (foodRgb >> 16) & 0xFF,
                 (foodRgb >> 8) & 0xFF,
                 foodRgb & 0xFF);
@@ -322,7 +325,7 @@ class Snake2DEffect : public Effect
         if (_snakeLength > 0)
         {
             uint32_t headRgb = FastLEDMath::hsv2rgb_rainbow(cfg.option1, 255, 255);
-            segment->setPixelXY(_snake[0].x, _snake[0].y,
+            _grid.fillCell(segment, _snake[0].x, _snake[0].y,
                 (headRgb >> 16) & 0xFF,
                 (headRgb >> 8) & 0xFF,
                 headRgb & 0xFF);
@@ -330,9 +333,9 @@ class Snake2DEffect : public Effect
 
         for (size_t i = 1; i < _snakeLength; i++)
         {
-            uint8_t hue = getBodyHue(static_cast<uint8_t>(i), cfg);
+            uint8_t hue = getBodyHue(static_cast<uint32_t>(i), cfg);
             uint32_t bodyRgb = FastLEDMath::hsv2rgb_rainbow(hue, 220, 170);
-            segment->setPixelXY(_snake[i].x, _snake[i].y,
+            _grid.fillCell(segment, _snake[i].x, _snake[i].y,
                 (bodyRgb >> 16) & 0xFF,
                 (bodyRgb >> 8) & 0xFF,
                 bodyRgb & 0xFF);
@@ -499,15 +502,15 @@ class Snake2DEffect : public Effect
         if (!segment) return;
         const auto& geo = segment->getGeometry();
         if (geo.is1D() || geo.width < 2 || geo.height < 2) return;
-        // Matrix too large for the grid: dark instead of the previous effect's last frame
-        if (geo.width > MAX_GRID_DIM || geo.height > MAX_GRID_DIM ||
-            (static_cast<size_t>(geo.width) * geo.height) > MAX_GRID_SIZE)
+        if (!_grid.fitsMatrix(geo.width, geo.height)) fitGrid(geo.width, geo.height);
+        // Not even the coarsest grid fits the heap: dark instead of the previous effect's last frame
+        if (!_grid.valid())
         {
             segment->clear();
             return;
         }
 
-        if (_gridWidth != geo.width || _gridHeight != geo.height || _snakeLength == 0)
+        if (_snakeLength == 0)
         {
             resetState(segment);
             draw(segment);
@@ -519,11 +522,13 @@ class Snake2DEffect : public Effect
         uint16_t stepMs = static_cast<uint16_t>(mapLinear(cfg.speed, 1, 255, 520, 50));
         if (stepMs == 0) stepMs = 1;
 
-        while (_lastUpdate >= stepMs)
+        // At most 4 moves per frame: a large board after a long frame does not stall the loop
+        for (uint8_t steps = 0; _lastUpdate >= stepMs && steps < 4; steps++)
         {
             _lastUpdate -= stepMs;
             moveSnake(segment);
         }
+        if (_lastUpdate >= stepMs) _lastUpdate = 0; // drop the backlog
 
         draw(segment);
     }
