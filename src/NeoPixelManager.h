@@ -288,11 +288,28 @@ class NeoPixelManager
     uint32_t measureStripCurrent(PhysicalStrip* strip) const;
 
     /**
+     * @brief Estimated current of one physical strip with every channel at full level
+     * @return Current in mA, with the profile and channels measureStripCurrent() uses
+     */
+    uint32_t measureStripMaxCurrent(PhysicalStrip* strip) const;
+
+    /**
+     * @brief Reference of the load percentage of a strip
+     * @return Own limit of a strip limited on its own; the strip's maximum current for a strip that
+     *         shares the device budget or has no limit; 0 if the strip was not measured yet
+     */
+    uint32_t getStripLoadReferenceMa(PhysicalStrip* strip) const
+    {
+        auto it = _stripPowerCache.find(strip);
+        return it != _stripPowerCache.end() ? it->second.referenceMa : 0;
+    }
+
+    /**
      * @brief Get power statistics for a specific PhysicalStrip
      * @param strip Physical strip pointer
      * @param currentMa Output: Current in mA
      * @param limitMa Output: Configured limit in mA
-     * @param loadPercent Output: Load percentage (0-100)
+     * @param loadPercent Output: Load percentage (0-100) of getStripLoadReferenceMa()
      * @return true if strip found in cache, false otherwise
      */
     bool getStripPowerStats(PhysicalStrip* strip, uint32_t& currentMa, uint32_t& limitMa, uint8_t& loadPercent) const
@@ -347,8 +364,14 @@ class NeoPixelManager
     {
         uint32_t currentMa;  // Current consumption in mA
         uint32_t limitMa;    // Configured limit in mA
-        uint8_t loadPercent; // Load percentage (0-100)
+        uint8_t loadPercent; // Load percentage (0-100) of referenceMa
+        uint32_t referenceMa; // Own limit, or the strip's maximum current without one
     };
+    /**
+     * @brief Stats of one strip; the load refers to its own limit, or without one to its maximum current
+     * @param ownLimitMa Limit the strip is dimmed to on its own; 0 when it shares the device budget or has no limit
+     */
+    StripPowerStats makeStripStats(PhysicalStrip* strip, uint32_t currentMa, uint32_t limitMa, uint32_t ownLimitMa) const;
     mutable std::map<PhysicalStrip*, StripPowerStats> _stripPowerCache; // Cache per PhysicalStrip
     // Limiting switched off: measure at the reporting cadence instead of once per frame.
     static constexpr uint32_t kIdleCurrentMeasureIntervalMs = 1000;

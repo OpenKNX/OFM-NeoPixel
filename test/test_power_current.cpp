@@ -99,6 +99,27 @@ int main()
     for (int i = 0; i < 10; i++) { drv.levels[i * 4] = drv.levels[i * 4 + 1] = drv.levels[i * 4 + 2] = 255; drv.levels[i * 4 + 3] = 31; }
     assert(s.calculateDriverCurrent(drv, 10, LedProtocol::APA102) == 600);
 
+    // Maximum current = the measured current of a fully driven frame, for every serial protocol and color order
+    PowerManager table; // no ETS value: per-protocol table
+    for (const PowerManager* m : {&pm, &table})
+    for (int p = int(LedProtocol::WS2812); p <= int(LedProtocol::FW1906); p++)
+        for (int o = int(ColorOrder::NONE); o <= int(ColorOrder::WRGB); o++)
+        {
+            const LedProtocol proto = LedProtocol(p);
+            const ColorOrder order = ColorOrder(o);
+            const uint16_t n = 205;
+            std::vector<uint8_t> frame(ProtocolHelper::getSerialPrefixBytes(proto) + size_t(n) * ProtocolHelper::getBytesPerLed(proto), 255);
+            assert(m->maxStripCurrent(n, proto, order) == m->calculateStripCurrent(frame.data(), n, proto, order));
+            assert(m->maxStripCurrent(0, proto, order) == 0);
+        }
+    PowerManager w;
+    w.setCurrentPerLedMa(32);
+    assert(w.maxStripCurrent(205, LedProtocol::SK6812, ColorOrder::GRBW) == 6560);
+    assert(w.maxStripCurrent(205, LedProtocol::WS2812B, ColorOrder::GRB) == 205 * 30); // 32 mA split over 3 channels: 10 each
+    drv.levels.assign(4 * 10, 0);
+    for (int i = 0; i < 10; i++) { drv.levels[i * 4] = drv.levels[i * 4 + 1] = drv.levels[i * 4 + 2] = 255; drv.levels[i * 4 + 3] = 31; }
+    assert(s.maxDriverCurrent(10, LedProtocol::APA102) == s.calculateDriverCurrent(drv, 10, LedProtocol::APA102));
+
     // A sum beyond uint32_t saturates instead of wrapping
     std::vector<uint8_t> full(65535u * 5, 255);
     assert(pm.calculateTotalCurrent(full.data(), 65535, 5, 255, LedCurrentProfile(65535, 65535, 65535, 65535, 65535)) == UINT32_MAX);

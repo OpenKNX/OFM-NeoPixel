@@ -480,11 +480,35 @@ namespace
         if (!buffer) return 0;
         return power.calculateStripCurrent(buffer, strip->getLedCount(), strip->getProtocol(), strip->getColorOrder());
     }
+
+    /** @brief Current of the strip with every channel at full level, measured as measurePhysicalCurrent(). */
+    uint32_t maxPhysicalCurrent(const PowerManager& power, PhysicalStrip* strip)
+    {
+        if (!strip) return 0;
+        if (strip->isSpiStrip()) return power.maxDriverCurrent(strip->getLedCount(), strip->getProtocol());
+        return power.maxStripCurrent(strip->getLedCount(), strip->getProtocol(), strip->getColorOrder());
+    }
 } // namespace
+
+NeoPixelManager::StripPowerStats NeoPixelManager::makeStripStats(PhysicalStrip* strip, uint32_t currentMa, uint32_t limitMa,
+                                                                 uint32_t ownLimitMa) const
+{
+    StripPowerStats stats;
+    stats.currentMa = currentMa;
+    stats.limitMa = limitMa;
+    stats.referenceMa = ownLimitMa ? ownLimitMa : maxPhysicalCurrent(_powerManager, strip);
+    stats.loadPercent = loadPercentOf(currentMa, stats.referenceMa);
+    return stats;
+}
 
 uint32_t NeoPixelManager::measureStripCurrent(PhysicalStrip* strip) const
 {
     return measurePhysicalCurrent(_powerManager, strip);
+}
+
+uint32_t NeoPixelManager::measureStripMaxCurrent(PhysicalStrip* strip) const
+{
+    return maxPhysicalCurrent(_powerManager, strip);
 }
 
 bool NeoPixelManager::removeStrip(PhysicalStrip* strip)
@@ -681,7 +705,7 @@ bool NeoPixelManager::applyOwnStripLimits()
         if (stripLimit == 0)
         {
             // Own limit of 0 mA: nothing to limit, the current is still reported
-            _stripPowerCache[phys] = StripPowerStats{stripRequestedCurrent, 0, 0};
+            _stripPowerCache[phys] = makeStripStats(phys, stripRequestedCurrent, 0, 0);
             continue;
         }
 
@@ -704,11 +728,7 @@ bool NeoPixelManager::applyOwnStripLimits()
         }
 
         // Update cache
-        StripPowerStats stats;
-        stats.currentMa = actualCurrent;
-        stats.limitMa = stripLimit;
-        stats.loadPercent = loadPercentOf(actualCurrent, stripLimit);
-        _stripPowerCache[phys] = stats;
+        _stripPowerCache[phys] = makeStripStats(phys, actualCurrent, stripLimit, stripLimit);
     }
     return applied;
 }
@@ -896,11 +916,9 @@ void NeoPixelManager::applyPowerLimit()
                 stripLimit = phys->getLedCount() * cfg->getCurrentPerLedMa();
             }
 
-            StripPowerStats stats;
-            stats.currentMa = stripCurrent;
-            stats.limitMa = stripLimit;
-            stats.loadPercent = loadPercentOf(stripCurrent, stripLimit);
-            _stripPowerCache[phys] = stats;
+            // "Global verwenden" shares the device budget: its load refers to the strip's own maximum
+            const uint32_t ownLimit = (stripPowerMode == 1) ? 0 : stripLimit;
+            _stripPowerCache[phys] = makeStripStats(phys, stripCurrent, stripLimit, ownLimit);
         }
 
         // Strips with their own limit are limited even in GLOBAL mode
@@ -946,11 +964,7 @@ void NeoPixelManager::applyPowerLimit()
             }
 
             // Cache stats
-            StripPowerStats stats;
-            stats.currentMa = stripRequestedCurrent;
-            stats.limitMa = stripLimit;
-            stats.loadPercent = loadPercentOf(stripRequestedCurrent, stripLimit);
-            _stripPowerCache[phys] = stats;
+            _stripPowerCache[phys] = makeStripStats(phys, stripRequestedCurrent, stripLimit, stripLimit);
         }
 
         // SECOND PASS: Apply power limiting to active strips
@@ -1007,7 +1021,7 @@ void NeoPixelManager::applyPowerLimit()
                 }
 
                 cacheIt->second.currentMa = actualCurrent;
-                cacheIt->second.loadPercent = loadPercentOf(actualCurrent, stripLimit);
+                cacheIt->second.loadPercent = loadPercentOf(actualCurrent, cacheIt->second.referenceMa);
             }
         }
 
@@ -1064,11 +1078,7 @@ void NeoPixelManager::applyPowerLimit()
             }
 
             // Cache stats
-            StripPowerStats stats;
-            stats.currentMa = stripRequestedCurrent;
-            stats.limitMa = stripLimit;
-            stats.loadPercent = loadPercentOf(stripRequestedCurrent, stripLimit);
-            _stripPowerCache[phys] = stats;
+            _stripPowerCache[phys] = makeStripStats(phys, stripRequestedCurrent, stripLimit, stripLimit);
         }
 
         // SECOND PASS: Apply power limiting
@@ -1119,7 +1129,7 @@ void NeoPixelManager::applyPowerLimit()
                 }
 
                 cacheIt->second.currentMa = actualCurrent;
-                cacheIt->second.loadPercent = loadPercentOf(actualCurrent, stripLimit);
+                cacheIt->second.loadPercent = loadPercentOf(actualCurrent, cacheIt->second.referenceMa);
             }
         }
 

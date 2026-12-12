@@ -428,6 +428,35 @@ class PowerManager
                uint32_t(ww) * profile.warmWhiteMA + uint32_t(cw) * profile.coolWhiteMA;
     }
 
+    /// Wire layout of a serial pixel: stride, bytes per channel and the current of each channel in wire order
+    struct SerialLayout
+    {
+        uint8_t stride;
+        uint8_t channelBytes;
+        uint8_t channelCount;
+        uint16_t currentMa[6];
+    };
+
+    /**
+     * @brief Channels of a serial pixel as the strip current is measured (order NONE = protocol default)
+     */
+    SerialLayout serialLayout(LedProtocol protocol, ColorOrder order) const
+    {
+        if (order == ColorOrder::NONE) order = ProtocolHelper::getColorOrder(protocol);
+        const LedCurrentProfile profile = profileForProtocol(protocol, order);
+        const uint16_t profileMa[] = {profile.redMA, profile.greenMA, profile.blueMA,
+                                      profile.warmWhiteMA, profile.coolWhiteMA};
+        uint8_t channels[6];
+        const uint8_t packed = ProtocolHelper::orderChannels(order, 0, 1, 2, 3, 4, channels);
+        SerialLayout layout{};
+        layout.stride = ProtocolHelper::getBytesPerLed(protocol);
+        layout.channelBytes = ProtocolHelper::getBitsPerChannel(protocol) / 8;
+        layout.channelCount = (packed * layout.channelBytes <= layout.stride) ? packed : layout.stride / layout.channelBytes;
+        for (uint8_t ch = 0; ch < layout.channelCount; ++ch)
+            layout.currentMa[ch] = profileMa[channels[ch]];
+        return layout;
+    }
+
     /**
      * @brief Divide a summed current once and saturate to uint32_t
      * @note Dividing each channel term on its own drops up to 1 mA per channel and LED.
@@ -493,26 +522,42 @@ class PowerManager
         if (!buffer || numPixels == 0)
             return 0;
 
-        if (order == ColorOrder::NONE) order = ProtocolHelper::getColorOrder(protocol);
-        const LedCurrentProfile profile = profileForProtocol(protocol, order);
-        const uint16_t currentMa[] = {profile.redMA, profile.greenMA, profile.blueMA,
-                                      profile.warmWhiteMA, profile.coolWhiteMA};
-        uint8_t channels[6];
-        const uint8_t packed = ProtocolHelper::orderChannels(order, 0, 1, 2, 3, 4, channels);
-        const uint8_t stride = ProtocolHelper::getBytesPerLed(protocol);
-        const uint8_t channelBytes = ProtocolHelper::getBitsPerChannel(protocol) / 8;
-        const uint8_t channelCount = (packed * channelBytes <= stride) ? packed : stride / channelBytes;
+        const SerialLayout layout = serialLayout(protocol, order);
         const uint8_t* pixel = buffer + ProtocolHelper::getSerialPrefixBytes(protocol);
         uint64_t sum = 0; // units of mA/255, divided once below
-        for (uint16_t i = 0; i < numPixels; ++i, pixel += stride)
+        for (uint16_t i = 0; i < numPixels; ++i, pixel += layout.stride)
         {
             // The serial drivers expand each 8-bit brightness to identical high/low bytes for 16-bit protocols.
             uint32_t pixelSum = 0; // at most 5 x 255 x 65535
-            for (uint8_t ch = 0; ch < channelCount; ++ch)
-                pixelSum += uint32_t(pixel[ch * channelBytes]) * currentMa[channels[ch]];
+            for (uint8_t ch = 0; ch < layout.channelCount; ++ch)
+                pixelSum += uint32_t(pixel[ch * layout.channelBytes]) * layout.currentMa[ch];
             sum += pixelSum;
         }
         return divideCurrent(sum, 255);
+    }
+
+    /**
+     * @brief Current of a clockless (serial) strip with every channel at full level
+     * @return numPixels x the summed current of the channels calculateStripCurrent() reads, in mA
+     */
+    uint32_t maxStripCurrent(uint16_t numPixels, LedProtocol protocol, ColorOrder order) const
+    {
+        const SerialLayout layout = serialLayout(protocol, order);
+        uint32_t pixelMa = 0; // at most 5 x 65535
+        for (uint8_t ch = 0; ch < layout.channelCount; ++ch)
+            pixelMa += layout.currentMa[ch];
+        return divideCurrent(uint64_t(pixelMa) * numPixels, 1);
+    }
+
+    /**
+     * @brief Current of a driver-decoded (SPI) strip with R, G, B at full level and full 5-bit brightness
+     * @return numPixels x the summed current of the channels calculateDriverCurrent() reads, in mA
+     */
+    uint32_t maxDriverCurrent(uint16_t numPixels, LedProtocol protocol) const
+    {
+        const LedCurrentProfile profile = profileForProtocol(protocol);
+        const uint32_t pixelMa = uint32_t(profile.redMA) + profile.greenMA + profile.blueMA;
+        return divideCurrent(uint64_t(pixelMa) * numPixels, 1);
     }
 
     /**

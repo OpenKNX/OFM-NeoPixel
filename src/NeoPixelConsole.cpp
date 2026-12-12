@@ -4645,13 +4645,15 @@ bool NeoPixel::processPowerCommand(const std::string& args)
                 uint32_t stripCurrentMa, stripLimitMa;
                 uint8_t stripLoadPercent;
                 bool hasStats = _manager->getStripPowerStats(phys, stripCurrentMa, stripLimitMa, stripLoadPercent);
+                uint32_t loadReferenceMa = _manager->getStripLoadReferenceMa(phys);
 
-                // Fallback: Calculate if not cached (e.g., strip with mode=Disabled)
+                // Fallback: Calculate if not cached (limiting switched off); the load refers to the strip's maximum
                 if (!hasStats)
                 {
                     stripCurrentMa = _manager->measureStripCurrent(phys);
                     stripLimitMa = cfg->getMaxCurrentMa();
-                    const uint32_t pct = stripLimitMa > 0 ? (stripCurrentMa * 100) / stripLimitMa : 0;
+                    loadReferenceMa = _manager->measureStripMaxCurrent(phys);
+                    const uint32_t pct = loadReferenceMa > 0 ? (stripCurrentMa * 100) / loadReferenceMa : 0;
                     stripLoadPercent = (uint8_t)(pct > 100 ? 100 : pct);
                 }
 
@@ -4673,9 +4675,9 @@ bool NeoPixel::processPowerCommand(const std::string& args)
                 // Get protocol name
                 const char* protocolName = getProtocolName(phys->getProtocol());
 
-                openknx.logger.logWithValues("Strip %u: Protocol=%-12s Pin=%2u LEDs=%3u %2uV Mode=%-10s Limit=%4u mA Current=%4u mA Load=%3u%% (%5.2f W)",
+                openknx.logger.logWithValues("Strip %u: Protocol=%-12s Pin=%2u LEDs=%3u %2uV Mode=%-10s Limit=%4u mA Current=%4u mA Load=%3u%% of %u mA (%5.2f W)",
                                              i, protocolName, phys->getDataPin(), phys->getLedCount(), voltage, modeName,
-                                             stripLimitMa, stripCurrentMa, stripLoadPercent, powerWatts);
+                                             stripLimitMa, stripCurrentMa, stripLoadPercent, loadReferenceMa, powerWatts);
             }
 
             printSectionSeparator();
