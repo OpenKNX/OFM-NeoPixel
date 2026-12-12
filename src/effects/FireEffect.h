@@ -16,6 +16,7 @@
 #pragma once
 #include "../Segment.h"
 #include "Effect.h"
+#include "EffectGrid.h"
 #include "FastLEDMath.h"
 
 /**
@@ -34,21 +35,18 @@
 class FireEffect : public Effect
 {
   private:
-    // Heat array for fire simulation
-    static const uint16_t MAX_HEAT_CELLS = 512; // Longer segments map several LEDs onto one cell
-    uint8_t _heat[MAX_HEAT_CELLS];
-    uint16_t _numCells;
+    // Heat cells: one per LED up to MAX_HEAT_CELLS per strip or matrix column; longer ones share a cell between LEDs,
+    // so the flames span the whole length (the flame height of the simulation is a few hundred cells)
+    static const uint16_t MAX_HEAT_CELLS = 512;
+    uint8_t _heat[MAX_HEAT_CELLS]; // 1D field
+    uint16_t _numCells;            // 1D cells in use
+    EffectBuffer _heat2D;          // 2D field on the heap, column-major
+    EffectGrid _grid2D;            // 2D cells (width 0 = no 2D field)
 
     // Fire parameters
     uint8_t _cooling;       // How much heat dissipates (20-100, default 55)
     uint8_t _sparking;      // Chance of new sparks (50-200, default 120)
     bool _reverseDirection; // Whether fire goes up or down
-
-    // 2D heat field (per-column fire simulation)
-    static const uint8_t MAX_DIM_2D = 64;
-    uint8_t _heat2D[MAX_DIM_2D][MAX_DIM_2D];
-    uint8_t _lastWidth2D = 0;
-    uint8_t _lastHeight2D = 0;
 
     // Simulation pace: one step every 6400 / speed ms (speed 128 = 50 ms = one step per frame at the default 20 FPS)
     static const uint16_t STEP_MIN_MS = 10;
@@ -78,17 +76,7 @@ class FireEffect : public Effect
     // Members are per-segment state: a second segment gets its own instance
     EFFECT_PER_SEGMENT_INSTANCE(FireEffect)
 
-    FireEffect() : _numCells(0), _cooling(55), _sparking(120), _reverseDirection(false)
-    {
-        // Initialize heat array to zero
-        for (uint16_t i = 0; i < MAX_HEAT_CELLS; i++)
-        {
-            _heat[i] = 0;
-        }
-        for (uint8_t x = 0; x < MAX_DIM_2D; x++)
-            for (uint8_t y = 0; y < MAX_DIM_2D; y++)
-                _heat2D[x][y] = 0;
-    }
+    FireEffect() : _numCells(0), _cooling(55), _sparking(120), _reverseDirection(false) { memset(_heat, 0, sizeof(_heat)); }
 
     uint8_t getCapabilities() const override { return DIM_1D | DIM_2D; }
 
@@ -108,17 +96,12 @@ class FireEffect : public Effect
 
         // Longer segments/bands share one heat cell between several pixels
         const uint16_t cells = (length > MAX_HEAT_CELLS) ? MAX_HEAT_CELLS : length;
-
-        // Update heat array size if needed
         if (_numCells != cells)
         {
             _numCells = cells;
-            // Clear heat array for new size
-            for (uint16_t i = 0; i < MAX_HEAT_CELLS; i++)
-            {
-                _heat[i] = 0;
-            }
+            memset(_heat, 0, sizeof(_heat)); // clear for the new size
         }
+        uint8_t* const heat = _heat;
 
         // option1 -> cooling (0 = default)
         const uint8_t coolIn = (option1 == 0) ? 90 : option1;
@@ -138,14 +121,14 @@ class FireEffect : public Effect
             // Step 1. Cool down every cell a little
             for (uint16_t i = 0; i < _numCells; i++)
             {
-                _heat[i] = FastLEDMath::qsub8(_heat[i],
+                heat[i] = FastLEDMath::qsub8(heat[i],
                                               FastLEDMath::random8(0, ((_cooling * 10) / _numCells) + 2));
             }
 
             // Step 2. Heat from each cell drifts 'up' and diffuses a little
             for (int k = _numCells - 1; k >= 2; k--)
             {
-                _heat[k] = (_heat[k - 1] + _heat[k - 2] + _heat[k - 2]) / 3;
+                heat[k] = (heat[k - 1] + heat[k - 2] + heat[k - 2]) / 3;
             }
 
             // Step 3. Randomly ignite new 'sparks' of heat near the bottom
@@ -154,7 +137,7 @@ class FireEffect : public Effect
                 int y = FastLEDMath::random8(7);
                 if (y < _numCells)
                 {
-                    _heat[y] = FastLEDMath::qadd8(_heat[y],
+                    heat[y] = FastLEDMath::qadd8(heat[y],
                                                   FastLEDMath::random8(160, 255));
                 }
             }
@@ -169,11 +152,11 @@ class FireEffect : public Effect
             uint32_t color;
             if (blueMode)
             {
-                color = blueFire(_heat[cell]); // Blue fire variant
+                color = blueFire(heat[cell]); // Blue fire variant
             }
             else
             {
-                color = heatColor(_heat[cell]); // Normal fire
+                color = heatColor(heat[cell]); // Normal fire
             }
 
             // Apply master brightness
@@ -203,11 +186,8 @@ class FireEffect : public Effect
 
     void reset() override
     {
-        // Clear heat array
-        for (uint16_t i = 0; i < MAX_HEAT_CELLS; i++)
-        {
-            _heat[i] = 0;
-        }
+        memset(_heat, 0, sizeof(_heat));
+        if (_heat2D.size()) memset(_heat2D.data(), 0, _heat2D.size());
     }
 
     const char* getName(const char* lang = nullptr) override
@@ -355,19 +335,22 @@ class FireEffect : public Effect
         const auto& geo = segment->getGeometry();
         if (geo.is1D()) { update(segment, deltaTime); return; }
 
-        uint8_t w = geo.width < MAX_DIM_2D ? geo.width : MAX_DIM_2D;
-        uint8_t h = geo.height < MAX_DIM_2D ? geo.height : MAX_DIM_2D;
-        if (w == 0 || h == 0) return;
-        // Simulated area is at most 64 x 64: keep the rest of a larger matrix dark
-        if (geo.width > w || geo.height > h) segment->clear();
-        if (w != _lastWidth2D || h != _lastHeight2D)
+        // One heat cell per LED, column-major, up to MAX_HEAT_CELLS rows (taller columns share cells between LEDs);
+        // scale x scale cells per LED block only when the heap is short
+        const uint16_t cellRows = geo.height > MAX_HEAT_CELLS ? MAX_HEAT_CELLS : geo.height;
+        if (!_grid2D.fitsMatrix(geo.width, cellRows))
         {
-            for (uint8_t x = 0; x < MAX_DIM_2D; x++)
-                for (uint8_t y = 0; y < MAX_DIM_2D; y++)
-                    _heat2D[x][y] = 0;
-            _lastWidth2D = w;
-            _lastHeight2D = h;
+            _grid2D.fit(_heat2D, geo.width, cellRows, 1, 0, 0, 1);
+            _stepAccuMs = 0;
         }
+        if (!_grid2D.valid())
+        {
+            segment->clear();
+            return;
+        }
+        const uint16_t w = _grid2D.width;
+        const uint16_t h = _grid2D.height;
+        uint8_t* const heat = _heat2D.data();
 
         auto& cfg = segment->getConfig();
         uint8_t coolingIn = cfg.option1 ? cfg.option1 : 90;
@@ -378,40 +361,53 @@ class FireEffect : public Effect
 
         const uint8_t steps = takeSteps(cfg.speed, deltaTime);
         for (uint8_t step = 0; step < steps; step++)
-            for (uint8_t x = 0; x < w; x++) simulateColumn2D(x, h, coolingIn, sparkingIn);
+            for (uint16_t x = 0; x < w; x++) simulateColumn2D(heat + static_cast<size_t>(x) * h, h, coolingIn, sparkingIn);
 
-        for (uint8_t x = 0; x < w; x++)
+        for (uint16_t x = 0; x < w; x++)
         {
-            for (uint8_t y = 0; y < h; y++)
+            const uint8_t* column = heat + static_cast<size_t>(x) * h;
+            for (uint16_t y = 0; y < h; y++)
             {
-                uint8_t row = reverse ? y : (h - 1 - y);
-                uint32_t color = blue ? blueFire(_heat2D[x][row]) : heatColor(_heat2D[x][row]);
+                const uint16_t row = reverse ? y : (h - 1 - y);
+                uint32_t color = blue ? blueFire(column[row]) : heatColor(column[row]);
                 uint8_t r = FastLEDMath::scale8((color >> 16) & 0xFF, intensity);
                 uint8_t g = FastLEDMath::scale8((color >> 8) & 0xFF, intensity);
                 uint8_t b = FastLEDMath::scale8(color & 0xFF, intensity);
-                segment->setPixelXY(x, y, r, g, b);
+                fillCell2D(segment, x, y, geo.height, r, g, b);
             }
         }
     }
 
   private:
-    void simulateColumn2D(uint8_t x, uint8_t h, uint8_t cooling, uint8_t sparking)
+    /** @brief Paint one 2D cell: its LED block, the cell rows stretched over the matrix height */
+    void fillCell2D(Segment* segment, uint16_t cx, uint16_t cy, uint16_t matrixHeight, uint8_t r, uint8_t g, uint8_t b) const
+    {
+        const uint32_t s = _grid2D.scale, rows = _grid2D.matrixHeight; // rows = cell rows before scaling
+        const uint32_t v0 = cy * s, v1 = (v0 + s < rows) ? v0 + s : rows;
+        const uint32_t y0 = v0 * matrixHeight / rows, y1 = v1 * matrixHeight / rows;
+        const uint32_t x0 = cx * s, x1 = (x0 + s < _grid2D.matrixWidth) ? x0 + s : _grid2D.matrixWidth;
+        for (uint32_t y = y0; y < y1; y++)
+            for (uint32_t x = x0; x < x1; x++)
+                segment->setPixelXY(static_cast<uint16_t>(x), static_cast<uint16_t>(y), r, g, b);
+    }
+
+    /** @brief One Fire2012 step of a heat column; cell 0 is the base */
+    void simulateColumn2D(uint8_t* column, uint16_t h, uint8_t cooling, uint8_t sparking)
     {
         if (h == 0) return;
         // Step 1: cool down
-        for (uint8_t y = 0; y < h; y++)
-        {
-            uint8_t cool = (uint8_t)((cooling * 10) / h) + 2;
-            _heat2D[x][y] = FastLEDMath::qsub8(_heat2D[x][y], FastLEDMath::random8(0, cool));
-        }
+        const uint32_t coolMax = (cooling * 10u) / h + 2u;
+        const uint8_t cool = static_cast<uint8_t>(coolMax > 255u ? 255u : coolMax);
+        for (uint16_t y = 0; y < h; y++)
+            column[y] = FastLEDMath::qsub8(column[y], FastLEDMath::random8(0, cool));
         // Step 2: heat drifts up
         for (int y = h - 1; y >= 2; y--)
-            _heat2D[x][y] = (_heat2D[x][y - 1] + _heat2D[x][y - 2] + _heat2D[x][y - 2]) / 3;
+            column[y] = (column[y - 1] + column[y - 2] + column[y - 2]) / 3;
         // Step 3: random sparks at the bottom
         if (FastLEDMath::random8() < sparking)
         {
-            uint8_t y = FastLEDMath::random8() % (h < 3 ? h : 3);
-            _heat2D[x][y] = FastLEDMath::qadd8(_heat2D[x][y], FastLEDMath::random8(160, 255));
+            const uint8_t y = FastLEDMath::random8() % (h < 3 ? h : 3);
+            column[y] = FastLEDMath::qadd8(column[y], FastLEDMath::random8(160, 255));
         }
     }
 
