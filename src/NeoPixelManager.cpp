@@ -2134,24 +2134,14 @@ bool NeoPixelManager::removeSegment(uint32_t index)
 
 /**
  * @brief Get estimated total power consumption
- * @return Power in Watts
+ * @return Power in Watts: the current of each physical strip's frame buffer at that strip's supply voltage
  */
 float NeoPixelManager::getTotalPowerWatts() const
 {
     float totalPower = 0.0f;
-
-    for (auto vstrip : _virtualStrips)
+    for (auto phys : _strips)
     {
-        if (vstrip && vstrip->getBuffer())
-        {
-            uint16_t ledCount = vstrip->getLedCount();
-            uint8_t bytesPerPixel = vstrip->getBytesPerLed();
-            const uint8_t* buffer = vstrip->getBuffer();
-            uint8_t hardwareBrightness = vstrip->getHardwareBrightness();
-
-            totalPower += _powerManager.calculatePowerWatts(buffer, ledCount, bytesPerPixel, hardwareBrightness);
-        }
+        if (phys) totalPower += phys->getPowerWatts(measurePhysicalCurrent(_powerManager, phys));
     }
-
     return totalPower;
 }

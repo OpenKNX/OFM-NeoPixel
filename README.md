@@ -2795,13 +2795,10 @@ Serial.printf("Requested: %umA (%.2fW), Actual: %umA (%.2fW), Brightness: %.1f%%
 
 ```cpp
 void loop() {
-    // Get estimated power consumption
+    // Estimated power: each physical strip's current at its own supply voltage
     float watts = mgr->getTotalPowerWatts();
-    
-    // Calculate current at 5V
-    float amps = watts / 5.0f;
-    
-    Serial.printf("Power: %.2fW (%.2fA @ 5V)\n", watts, amps);
+
+    Serial.printf("Power: %.2fW\n", watts);
 }
 ```
 
