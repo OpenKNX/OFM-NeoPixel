@@ -1,6 +1,6 @@
 # OFM-NeoPixel — Effects Reference
 
-This reference describes all 33 available light effects in plain language.
+This reference describes all 37 available light effects (numbers 0–36) in plain language.
 It is aimed at end users without programming knowledge. For each effect you get:
 
 - **What you see** — the visual result in one or two sentences.
@@ -26,8 +26,8 @@ Notes:
 - **Build flags** (`-D` in the build flags of the application):
   - `NEOPIXEL_DISABLE_<X>` leaves out one effect (e.g. `NEOPIXEL_DISABLE_FIRE`); every effect except Solid has
     exactly one such flag, and its getter, instance and include are guarded by it.
-  - `NEOPIXEL_MINIMAL_EFFECTS` leaves out the 11 extended effects (Fire, Theater Chase, Sparkle, Breathing, Strobe,
-    Comet, Noise, Palette, Lightning, Gradient, Candle).
+  - `NEOPIXEL_MINIMAL_EFFECTS` leaves out the 15 extended effects (Fire, Theater Chase, Sparkle, Breathing, Strobe,
+    Comet, Noise, Palette, Lightning, Gradient, Candle, Twinklefox, Fireworks, Pacifica, Bouncing Balls).
   - `NEOPIXEL_DISABLE_2D` sets the flags of the 14 effects without `DIM_1D` in `getCapabilities()` (scroll text 19,
     20–32) in `EffectPool.h`.
 - **Fallback:** `getEffectByIndex(n)` returns `nullptr` for a left-out effect; `EffectPool::getEffectOrSolid(n)`
@@ -41,7 +41,7 @@ Notes:
 ## 0 – Solid
 
 **What you see:** A continuously lit surface in the configured color — calm, static light with no movement.
-**Dimension:** 1D and 2D.
+**Dimension:** 1D (on a matrix all LEDs light the same).
 
 No additional options. Color and brightness are set via the general segment settings.
 
@@ -50,7 +50,7 @@ No additional options. Color and brightness are set via the general segment sett
 ## 1 – Wipe
 
 **What you see:** A color wipes across the strip and fills it step by step — like a brush stroke from one side to the other.
-**Dimension:** 1D and 2D.
+**Dimension:** 1D (on a matrix along the LED order; **Top to bottom** and **Bottom to top** wipe row by row).
 
 | Option | Meaning |
 |--------|---------|
@@ -62,7 +62,7 @@ No additional options. Color and brightness are set via the general segment sett
 ## 2 – Rainbow
 
 **What you see:** A flowing rainbow that travels across the strip.
-**Dimension:** 1D and 2D.
+**Dimension:** 1D (on a matrix along the LED order).
 
 | Option | Meaning |
 |--------|---------|
@@ -506,6 +506,71 @@ No additional options. Color and brightness are set via the general segment sett
 | Hue | Base color. |
 | Blob count | Number of blobs (2–6). |
 | Contrast | Field contrast / edge sharpness of the blobs. |
+
+---
+
+## 33 – Twinklefox
+
+**What you see:** Independent points of light slowly fade in and out, like fairy lights.
+**Dimension:** 1D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Speed of fading in and out. |
+| Density | Share of active twinkle cycles (0 = none, 255 = all). |
+| Palette | **Primary colour (RGB)** – the segment colour. **Fairy lights** – warm amber to warm white tones. **Holiday** – red, green, blue and orange. **Warm white** – uses the white channel when present. |
+| Background level | Brightness between the twinkles (0 = dark). |
+
+---
+
+## 34 – Fireworks
+
+**What you see:** Rockets rise and burst into sparks that fly apart, sink and burn out. On a matrix the sparks spread over the neighbouring columns. With a white channel the rocket head, the flash and the white-hot sparks use it.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Rockets at once | Rockets in the air at the same time (1–8). |
+| Sparks per rocket | Sparks per burst (8–48). |
+| Colour mode | **Colourful** – one colour per burst. **Primary colour** – the segment colour with its white channels. **Gold** – golden sparks. **Multicoloured** – every spark its own colour. |
+| Reverse direction | Rockets start at the other end. |
+
+---
+
+## 35 – Pacifica
+
+**What you see:** Calm ocean waves: four layered wave fields in blue and turquoise with white crests. On a matrix the waves also run across the columns. With a white channel the crests use it.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Wave size | Length of the waves (larger = longer waves; below 128 the shortest waves keep at least 2 LEDs). |
+| Foam | Amount of white crests (0 = none). |
+| Colour mode | **Pacific** – blue and turquoise. **Lagoon** – turquoise and green. **Primary colour** – waves in the segment colour with its white channels. |
+
+---
+
+## 36 – Bouncing Balls
+
+**What you see:** Balls bounce with gravity and lose height at every impact, then start again. On a matrix every column has its own balls, on a strip they bounce along the strip.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Balls per column | Number of balls per column or on the strip (1–8). |
+| Ball size (LEDs) | Length of a ball in LEDs (1–16). |
+| Colour mode | **Colourful** – every ball its own colour. **Primary colour** – the segment colour with its white channels. **Colour per launch** – a new colour at every start. |
+| Reverse direction | Floor at the other end of the strip or column. |
+
+Fireworks, Pacifica and Bouncing Balls compute every frame from the effect time, so their picture does not depend
+on the frame rate. They use the white channel of an RGBW strip, or warm and cool white together on an RGB+CCT strip,
+for white light; on an RGB strip white is mixed from RGB.
+A segment that spans an RGB strip mixes white from RGB, even when other strips of the device have a white channel.
+A 3D segment shows them along the LED order. In an effect chain (Effektkette) each device computes only its own
+columns and runs its own effect time; the effects are not yet synchronised across devices.
 
 ---
 

@@ -1068,7 +1068,7 @@ Pre-registered effects accessible by ID.
 // Get effect by ID
 Effect* effect = EffectPool::getEffectByIndex(2);  // Rainbow
 
-// First eight of 33 effects (IDs 0-32, see doc/Effects.md):
+// First eight of 37 effects (IDs 0-36, see doc/Effects.md):
 // 0 = Solid
 // 1 = Wipe
 // 2 = Rainbow

@@ -127,8 +127,8 @@ RainbowEffect rainbowEffect;
 
 ## Ported Effects
 
-The effect catalog currently contains **33 effects (IDs 0–32)**. The table below
-lists the FastLED-inspired 1D effects; the 2D effects (IDs 19–32) are documented
+The effect catalog currently contains **37 effects (IDs 0–36)**. The table below
+lists the FastLED- and WLED-inspired effects; the 2D effects (IDs 19–32) are documented
 in the [Effects Reference](Effects.md).
 
 | ID | Effect | FastLED / Inspiration | Notes |
@@ -152,6 +152,10 @@ in the [Effects Reference](Effects.md).
 | 16 | **Lightning** | `lightning()` | Random strikes |
 | 17 | **Gradient** | `fill_gradient()` | Start→end color gradient |
 | 18 | **Candle** | N/A | Flickering candlelight (multi-zone) |
+| 33 | **Twinklefox** | TwinkleFOX (Mark Kriegsman) | Per-pixel twinkle with palettes |
+| 34 | **Fireworks** | WLED Fireworks Starburst | 1D/2D, computed from the effect time |
+| 35 | **Pacifica** | Pacifica (Mark Kriegsman) | 1D/2D, four integer wave layers |
+| 36 | **Bouncing Balls** | WLED Bouncing Balls | 1D/2D, closed-form flights per ball |
 
 > **Note:** Several formerly standalone effects were consolidated into modes of a
 > surviving effect: Twinkle/Confetti are modes of **Sparkle (10)**, and

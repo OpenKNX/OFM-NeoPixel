@@ -573,7 +573,7 @@ Effect Objects (pool instances, EffectPool)
 ├─ JuggleEffect         (~8 bytes)
 ├─ BPMEffect            (~8 bytes)
 ├─ CylonEffect          (~8 bytes)
-├─ ... (33 effects total, member-free ones ~8 bytes each)
+├─ ... (37 effects total, member-free ones ~8 bytes each)
 └─ Buffer effects (object, 32-bit): Fire 544 (1D heat 512), GameOfLife2D 44,
    Snake2D 56, Tetris2D 112, Lissajous2D 32, Matrix2D 44, StarfieldWarp2D 344,
    UfoSwarm2D 32 bytes; Fire 2D, GameOfLife2D, Snake2D, Tetris2D, Lissajous2D
