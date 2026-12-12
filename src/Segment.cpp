@@ -912,6 +912,15 @@ bool Segment::setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b
     return setPixel(idx, r, g, b, w);
 }
 
+bool Segment::setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw)
+{
+    uint16_t idx = xyToIndex(x, y);
+    if (idx == 0xFFFF) return false;
+    idx = localToBandIndex(idx);
+    if (idx == 0xFFFF) return false;
+    return setPixel(idx, r, g, b, ww, cw);
+}
+
 bool Segment::getPixelXY(uint16_t x, uint16_t y, uint8_t& r, uint8_t& g, uint8_t& b) const
 {
     uint16_t idx = xyToIndex(x, y);
@@ -1008,6 +1017,17 @@ bool Segment::setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uin
         return false;
     }
     return setPixelXY(localX, localY, r, g, b, w);
+}
+
+bool Segment::setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw)
+{
+    uint16_t localX = 0;
+    uint16_t localY = 0;
+    if (!mapGlobalXYToLocal(x, y, localX, localY))
+    {
+        return false;
+    }
+    return setPixelXY(localX, localY, r, g, b, ww, cw);
 }
 
 bool Segment::setPixelXYZ(uint16_t x, uint16_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b)

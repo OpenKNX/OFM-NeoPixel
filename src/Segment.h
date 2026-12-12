@@ -306,6 +306,7 @@ class Segment
      */
     bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b);
     bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
+    bool setPixelXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw); // 5-channel RGBCCT
 
     /**
      * @brief Read a pixel by local 2D coordinates.
@@ -322,6 +323,7 @@ class Segment
      */
     bool setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b);
     bool setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
+    bool setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw); // 5-channel RGBCCT
 
     /**
      * @brief Logical render size used by distributed 2D effects.
