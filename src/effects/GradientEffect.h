@@ -11,7 +11,6 @@
  *
  * Uses config parameters:
  *  - config.speed     : animation speed (phase shift over time; 0 => very slow)
- *  - config.intensity : brightness (HSV V)
  *  - config.option1   : start hue (0-255)
  *  - config.option2   : end hue (0-255)
  *  - config.option3   : saturation (0 => 255)
@@ -116,7 +115,7 @@ class GradientEffect : public Effect
 
         // Snapshot config per frame
         const uint8_t speedVal = config.speed;      // animation speed
-        const uint8_t v = config.intensity;         // brightness (HSV V)
+        const uint8_t v = 255;                      // full level (HSV V); the segment brightness dims
         const uint8_t startHueCfg = config.option1; // start hue
         const uint8_t endHueCfg = config.option2;   // end hue
         uint8_t s = config.option3;                 // saturation

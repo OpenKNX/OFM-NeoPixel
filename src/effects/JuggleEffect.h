@@ -7,7 +7,6 @@
  *
  * Config usage summary:
  *   - config.speed     : movement speed (mapped to BPM base for beatsin)
- *   - config.intensity : master brightness (HSV V)
  *   - config.option1   : number of dots (0=default, 1..16)
  *   - config.option2   : fade speed (0=default, 1..50) higher = faster fade
  *   - config.option3   : hue offset / start hue
@@ -19,7 +18,6 @@
  *   Option1 -> config.option1
  *   Option2 -> config.option2
  *   Option3 -> config.option3
- *   Intensity -> config.intensity
  *
  * @copyright Copyright (c) 2025 Erkan Çolak - OpenKNX (Licensed under GNU GPL v3.0)
  */
@@ -139,7 +137,7 @@ class JuggleEffect : public Effect
         if (length == 0) return;
 
         const uint8_t speed = config.speed;          //  Speed
-        const uint8_t brightness = config.intensity; // Master brightness (HSV V)
+        const uint8_t brightness = 255;              // full level (HSV V); the segment brightness dims
         const uint8_t optNumDots = config.option1;   // Number of dots
         const uint8_t optFade = config.option2;      // Fade speed
         const uint8_t hueOffset = config.option3;    // Hue offset / start hue

@@ -12,7 +12,6 @@
  *
  * Uses config parameters:
  *  - config.speed     : time evolution speed
- *  - config.intensity : master brightness (HSV V)
  *  - config.option1   : spatial scale (0 => default)
  *  - config.option2   : saturation (0 => 255)
  *  - config.option3   : hue offset
@@ -233,7 +232,6 @@ class NoiseEffect : public Effect
 
         // Snapshot config per frame
         const uint8_t speedVal = cfg.speed;
-        const uint8_t intensityVal = cfg.intensity;
         uint8_t scaleVal = cfg.option1;
         uint8_t s = cfg.option2;
         const uint8_t hueOffset = cfg.option3;
@@ -267,7 +265,7 @@ class NoiseEffect : public Effect
             const uint16_t x = (uint16_t)(j * (uint16_t)scaleVal);
 
             const uint8_t n = noise8(x, t); // 0..255
-            const uint8_t v = FastLEDMath::scale8(n, intensityVal);
+            const uint8_t v = n; // full level; the segment brightness dims
 
             if (!fixedColorMode)
             {

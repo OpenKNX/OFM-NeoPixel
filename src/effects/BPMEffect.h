@@ -8,7 +8,6 @@
  * Parameter convention in this project:
  *   - ETS "Effekt Speed"      -> config.speed      (used here as BPM)
  *   - ETS "Effekt Option 1"   -> config.option1    (used here as base Hue)
- *   - ETS "Effekt Intensity"  -> config.intensity  (used here as brightness scaling)
  *
  * Effect parameters (API) exposed for compatibility:
  *   [0] BPM (0-255)
@@ -137,8 +136,6 @@ class BPMEffect : public Effect
         const uint8_t baseHue = config.option1;
         const uint8_t gHue = static_cast<uint8_t>(baseHue + (uint8_t)state.position);
 
-        // Brightness scaling from config.intensity (0 means "off" / black)
-        const uint8_t masterBrightness = config.intensity;
         const bool yellowBoost = config.feature2;
         const bool greenCorr = config.feature3;
 
@@ -149,7 +146,6 @@ class BPMEffect : public Effect
             const uint8_t hue = static_cast<uint8_t>(gHue + (i * 2));
 
             uint8_t brightness = static_cast<uint8_t>(beat - gHue + (i * 10));
-            brightness = FastLEDMath::scale8(brightness, masterBrightness);
 
             const uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, brightness, yellowBoost, greenCorr);
 

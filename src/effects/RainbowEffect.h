@@ -23,7 +23,6 @@
  *
  * Uses config parameters:
  *  - config.speed     : animation speed (time-based)
- *  - config.intensity : brightness (HSV V)
  *  - config.option1   : hue spacing / Delta (0 => auto)
  *  - config.option2   : saturation (0 => 255)
  *  - config.option3   : phase / start hue offset
@@ -193,7 +192,7 @@ class RainbowEffect : public Effect
 
         // UI mapping
         const uint8_t speed = config.speed;   // Effect Speed
-        const uint8_t v = config.intensity;   // Effect Intensity -> HSV V
+        const uint8_t v = 255;                // full level (HSV V); the segment brightness dims
         uint8_t delta = config.option1;       // Option1: hue spacing (0=auto)
         uint8_t s = config.option2;           // Option2: saturation (0=255)
         const uint8_t phase = config.option3; // Option3: start hue offset

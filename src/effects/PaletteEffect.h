@@ -11,7 +11,6 @@
  *
  * Uses config parameters:
  *  - config.speed     : scroll speed (0 => very slow)
- *  - config.intensity : master brightness (scales RGB)
  *  - config.option1   : palette id (0..N-1)
  *  - config.option2   : blend (0=nearest, 1=linear)
  *  - config.option3   : index spacing (0 => auto-fit)
@@ -214,7 +213,6 @@ class PaletteEffect : public Effect
 
         // Snapshot config per frame
         const uint8_t speedVal = config.speed;         // scroll speed
-        const uint8_t intensityVal = config.intensity; // master brightness
         const uint8_t paletteId = config.option1;      // palette id
         const bool blend = (config.option2 != 0);      // blend mode
         uint8_t spacing = config.option3;              // index spacing
@@ -257,11 +255,6 @@ class PaletteEffect : public Effect
             const uint8_t idx = reverseDir ? (uint8_t)(baseIndex - posIdx) : (uint8_t)(baseIndex + posIdx);
 
             RGB c = colorFromPalette(pal, idx, blend);
-
-            // apply intensity scaling
-            c.r = FastLEDMath::scale8(c.r, intensityVal);
-            c.g = FastLEDMath::scale8(c.g, intensityVal);
-            c.b = FastLEDMath::scale8(c.b, intensityVal);
 
             segment->setPixel(i, c.r, c.g, c.b);
         }

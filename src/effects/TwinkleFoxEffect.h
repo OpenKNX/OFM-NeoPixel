@@ -211,7 +211,7 @@ class TwinkleFoxEffect : public Effect
             const uint8_t phase = (clock >> (cycleShift - 8)) & 255u;
             const uint8_t chance = hash(seed + cycle) & 255u;
             const uint8_t pulse = cfg.option1 == 255 || chance < cfg.option1 ? envelope(phase) : 0;
-            const uint8_t level = scale(cfg.option2 + scale(255 - cfg.option2, pulse), cfg.intensity);
+            const uint8_t level = static_cast<uint8_t>(cfg.option2 + scale(255 - cfg.option2, pulse));
             const Color color = pixelColor(cfg, seed, hasWhite);
             segment->setPixel(pixel, scale(color.r, level), scale(color.g, level),
                               scale(color.b, level), scale(color.w, level), 0);

@@ -25,7 +25,6 @@
  *   - config.option2   : minimum brightness when "off" (0-100, default 0)
  *   - config.feature1  : random timing (0=regular, 1=random intervals)
  *   - config.feature2  : rainbow strobe (0=set color, 1=rainbow cycle)
- *   - config.intensity : master brightness (0-255)
  *   - config.r/g/b     : strobe color (unless rainbow mode)
  */
 class StrobeEffect : public Effect
@@ -84,7 +83,7 @@ class StrobeEffect : public Effect
             if (rainbowStrobe)
             {
                 uint8_t hue = (now / 100) % 256; // Fast hue cycling
-                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, config.intensity);
+                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, 255);
                 r = (rgb >> 16) & 0xFF;
                 g = (rgb >> 8) & 0xFF;
                 b = rgb & 0xFF;
@@ -93,17 +92,17 @@ class StrobeEffect : public Effect
             }
             else
             {
-                r = FastLEDMath::scale8(config.r(), config.intensity);
-                g = FastLEDMath::scale8(config.g(), config.intensity);
-                b = FastLEDMath::scale8(config.b(), config.intensity);
-                ww = FastLEDMath::scale8(config.ww(), config.intensity);
-                cw = FastLEDMath::scale8(config.cw(), config.intensity);
+                r = config.r();
+                g = config.g();
+                b = config.b();
+                ww = config.ww();
+                cw = config.cw();
             }
         }
         else
         {
             // Off or dim
-            uint8_t dimBrightness = FastLEDMath::scale8(config.intensity, minBrightness);
+            uint8_t dimBrightness = minBrightness;
             if (rainbowStrobe)
             {
                 uint8_t hue = (now / 100) % 256;

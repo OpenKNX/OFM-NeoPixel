@@ -28,7 +28,6 @@
  *   - config.option2   : curve (breathing) / gamma (pulse)
  *   - config.feature2  : rainbow color cycle
  *   - config.mode      : waveform 0=Soft, 1=HoldAtPeak, 2=Pulse, 3=SharpPulse
- *   - config.intensity : master brightness (0-255)
  *   - config.r/g/b     : color (unless rainbow mode)
  */
 class BreathingEffect : public Effect
@@ -111,8 +110,8 @@ class BreathingEffect : public Effect
             value = pulse;
         }
 
-        // Scale the configured brightness by the envelope
-        uint8_t currentBrightness = FastLEDMath::scale8(config.intensity, value);
+        // Envelope at full level; the segment brightness dims
+        uint8_t currentBrightness = value;
 
         uint8_t r, g, b, ww, cw;
         if (rainbowMode)

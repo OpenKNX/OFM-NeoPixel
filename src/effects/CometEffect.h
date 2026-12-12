@@ -25,7 +25,6 @@
  *   - config.feature1  : Comet bounce, Sinelon rainbow, Meteor random colors
  *   - config.feature2  : Comet rainbow, Sinelon bounce, Meteor multi-meteor
  *   - config.mode      : 0=Comet, 1=Meteor, 2=Sinelon
- *   - config.intensity : master brightness (0-255)
  *   - config.r/g/b     : color (if all 0, uses cycling rainbow)
  */
 class CometEffect : public Effect
@@ -99,17 +98,16 @@ class CometEffect : public Effect
                 uint8_t r, g, b;
                 if (rainbowMode)
                 {
-                    uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue - (t * 10), 255, FastLEDMath::scale8(brightness, config.intensity));
+                    uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue - (t * 10), 255, brightness);
                     r = (rgb >> 16) & 0xFF; g = (rgb >> 8) & 0xFF; b = rgb & 0xFF;
                 }
                 else if (config.r() == 0 && config.g() == 0 && config.b() == 0)
                 {
-                    uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, FastLEDMath::scale8(brightness, config.intensity));
+                    uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, brightness);
                     r = (rgb >> 16) & 0xFF; g = (rgb >> 8) & 0xFF; b = rgb & 0xFF;
                 }
                 else
                 {
-                    brightness = FastLEDMath::scale8(brightness, config.intensity);
                     r = FastLEDMath::scale8(config.r(), brightness);
                     g = FastLEDMath::scale8(config.g(), brightness);
                     b = FastLEDMath::scale8(config.b(), brightness);
@@ -123,15 +121,15 @@ class CometEffect : public Effect
             uint8_t r, g, b;
             if (rainbowMode || (config.r() == 0 && config.g() == 0 && config.b() == 0))
             {
-                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, config.intensity);
+                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, 255);
                 r = (rgb >> 16) & 0xFF; g = (rgb >> 8) & 0xFF; b = rgb & 0xFF;
                 s.hue += 2;
             }
             else
             {
-                r = FastLEDMath::scale8(config.r(), config.intensity);
-                g = FastLEDMath::scale8(config.g(), config.intensity);
-                b = FastLEDMath::scale8(config.b(), config.intensity);
+                r = config.r();
+                g = config.g();
+                b = config.b();
             }
             segment->setPixel(s.position, r, g, b);
         }
@@ -211,12 +209,11 @@ class CometEffect : public Effect
                     uint8_t r, g, b;
                     if (randomColors || (config.r() == 0 && config.g() == 0 && config.b() == 0))
                     {
-                        uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, FastLEDMath::scale8(brightness, config.intensity));
+                        uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, brightness);
                         r = (rgb >> 16) & 0xFF; g = (rgb >> 8) & 0xFF; b = rgb & 0xFF;
                     }
                     else
                     {
-                        brightness = FastLEDMath::scale8(brightness, config.intensity);
                         r = FastLEDMath::scale8(config.r(), brightness);
                         g = FastLEDMath::scale8(config.g(), brightness);
                         b = FastLEDMath::scale8(config.b(), brightness);
@@ -273,15 +270,15 @@ class CometEffect : public Effect
         uint8_t r, g, b;
         if (rainbowMode || (config.r() == 0 && config.g() == 0 && config.b() == 0))
         {
-            uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, config.intensity);
+            uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, 255);
             r = (rgb >> 16) & 0xFF; g = (rgb >> 8) & 0xFF; b = rgb & 0xFF;
             s.hue++;
         }
         else
         {
-            r = FastLEDMath::scale8(config.r(), config.intensity);
-            g = FastLEDMath::scale8(config.g(), config.intensity);
-            b = FastLEDMath::scale8(config.b(), config.intensity);
+            r = config.r();
+            g = config.g();
+            b = config.b();
         }
 
         for (uint8_t d = 0; d < dotSize && (pos + d) < length; d++)

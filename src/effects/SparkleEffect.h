@@ -28,7 +28,6 @@
  *   - config.feature1  : Sparkle whiteOnly, Twinkle rainbow mode
  *   - config.feature2  : Sparkle burst, Twinkle variable brightness
  *   - config.mode      : 0=Sparkle, 1=Twinkle, 2=Confetti
- *   - config.intensity : master brightness (0-255)
  *   - config.r/g/b     : color (if all 0, uses random rainbow / white)
  */
 class SparkleEffect : public Effect
@@ -89,12 +88,11 @@ class SparkleEffect : public Effect
                 if (whiteOnly)
                 {
                     uint8_t brightness = FastLEDMath::random8(64, 255);
-                    brightness = FastLEDMath::scale8(brightness, config.intensity);
                     r = g = b = brightness;
                 }
                 else if (config.r() == 0 && config.g() == 0 && config.b() == 0)
                 {
-                    uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(FastLEDMath::random8(), 255, config.intensity);
+                    uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(FastLEDMath::random8(), 255, 255);
                     r = (rgb >> 16) & 0xFF;
                     g = (rgb >> 8) & 0xFF;
                     b = rgb & 0xFF;
@@ -102,7 +100,6 @@ class SparkleEffect : public Effect
                 else
                 {
                     uint8_t brightness = FastLEDMath::random8(64, 255);
-                    brightness = FastLEDMath::scale8(brightness, config.intensity);
                     r = FastLEDMath::scale8(config.r(), brightness);
                     g = FastLEDMath::scale8(config.g(), brightness);
                     b = FastLEDMath::scale8(config.b(), brightness);
@@ -146,7 +143,7 @@ class SparkleEffect : public Effect
             uint8_t r, g, b;
             if (rainbowMode)
             {
-                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(FastLEDMath::random8(), 255, config.intensity);
+                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(FastLEDMath::random8(), 255, 255);
                 r = (rgb >> 16) & 0xFF;
                 g = (rgb >> 8) & 0xFF;
                 b = rgb & 0xFF;
@@ -154,13 +151,11 @@ class SparkleEffect : public Effect
             else if (config.r() == 0 && config.g() == 0 && config.b() == 0)
             {
                 uint8_t brightness = variableBrightness ? FastLEDMath::random8(128, 255) : 255;
-                brightness = FastLEDMath::scale8(brightness, config.intensity);
                 r = g = b = brightness;
             }
             else
             {
                 uint8_t brightness = variableBrightness ? FastLEDMath::random8(128, 255) : 255;
-                brightness = FastLEDMath::scale8(brightness, config.intensity);
                 r = FastLEDMath::scale8(config.r(), brightness);
                 g = FastLEDMath::scale8(config.g(), brightness);
                 b = FastLEDMath::scale8(config.b(), brightness);
@@ -177,7 +172,6 @@ class SparkleEffect : public Effect
         uint16_t length = segment->getLength();
 
         const uint8_t speed = config.speed;         // FadeSpeed
-        const uint8_t intensity = config.intensity; // Brightness/Value
         const uint8_t saturation = config.option1;  // Saturation
         const bool yellowBoost = config.feature2;
         const bool greenCorr = config.feature3;
@@ -202,7 +196,7 @@ class SparkleEffect : public Effect
         }
 
         uint16_t pos = FastLEDMath::random16(length);
-        uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(gHue + FastLEDMath::random8(64), sat, intensity, yellowBoost, greenCorr);
+        uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(gHue + FastLEDMath::random8(64), sat, 255, yellowBoost, greenCorr);
         uint8_t r, g, b;
         if (segment->getPixel(pos, r, g, b))
         {

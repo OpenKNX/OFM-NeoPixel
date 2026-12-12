@@ -128,7 +128,6 @@ class PrideEffect : public Effect
         auto& state = segment->getState();
         auto& config = segment->getConfig();
         uint16_t length = segment->getLength();
-        uint8_t masterBrightness = config.intensity;
 
         // Get speed parameter (1-255, default 128)
         uint8_t speed = config.speed > 0 ? config.speed : 128;
@@ -161,7 +160,6 @@ class PrideEffect : public Effect
             uint8_t bri8 = (uint32_t)(((uint32_t)bri16) * brightdepth) / 65536;
             bri8 += (255 - brightdepth);
 
-            bri8 = FastLEDMath::scale8(bri8, masterBrightness);
 
             uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue8, sat8, bri8);
 

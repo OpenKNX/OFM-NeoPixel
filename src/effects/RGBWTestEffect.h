@@ -279,11 +279,6 @@ class RGBWTestEffect : public Effect
     void testPureColor(Segment* segment, uint16_t length,
                        uint8_t r, uint8_t g, uint8_t b, uint8_t w)
     {
-        auto& config = segment->getConfig();
-        r = FastLEDMath::scale8(r, config.intensity);
-        g = FastLEDMath::scale8(g, config.intensity);
-        b = FastLEDMath::scale8(b, config.intensity);
-        w = FastLEDMath::scale8(w, config.intensity);
         for (uint16_t i = 0; i < length; i++)
             segment->setPixel(i, r, g, b, w);
     }
@@ -294,12 +289,6 @@ class RGBWTestEffect : public Effect
     void testPureColor5(Segment* segment, uint16_t length,
                         uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw)
     {
-        auto& config = segment->getConfig();
-        r = FastLEDMath::scale8(r, config.intensity);
-        g = FastLEDMath::scale8(g, config.intensity);
-        b = FastLEDMath::scale8(b, config.intensity);
-        ww = FastLEDMath::scale8(ww, config.intensity);
-        cw = FastLEDMath::scale8(cw, config.intensity);
         for (uint16_t i = 0; i < length; i++)
             segment->setPixel(i, r, g, b, ww, cw);
     }
@@ -309,9 +298,8 @@ class RGBWTestEffect : public Effect
      */
     void testWhiteFade(Segment* segment, State& s, uint16_t length, uint32_t deltaTime)
     {
-        auto& config = segment->getConfig();
         advanceFade(s, deltaTime);
-        uint8_t white = FastLEDMath::scale8(s.fadeValue, config.intensity);
+        uint8_t white = s.fadeValue;
         for (uint16_t i = 0; i < length; i++)
             segment->setPixel(i, 0, 0, 0, white);
     }
@@ -321,16 +309,15 @@ class RGBWTestEffect : public Effect
      */
     void testRainbowWithWhite(Segment* segment, const State& s, uint16_t length)
     {
-        auto& config = segment->getConfig();
         uint8_t hueOffset = (s.stateTime / 20) % 256;
         for (uint16_t i = 0; i < length; i++)
         {
             uint8_t hue = hueOffset + (i * 255 / (length > 0 ? length : 1));
-            uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, config.intensity);
+            uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, 255);
             uint8_t r = (rgb >> 16) & 0xFF;
             uint8_t g = (rgb >> 8) & 0xFF;
             uint8_t b = rgb & 0xFF;
-            uint8_t w = FastLEDMath::scale8(config.intensity, 77); // ~30%
+            uint8_t w = 77; // ~30%
             segment->setPixel(i, r, g, b, w);
         }
     }
@@ -340,15 +327,12 @@ class RGBWTestEffect : public Effect
      */
     void testCCTGradient(Segment* segment, const State& s, uint16_t length)
     {
-        auto& config = segment->getConfig();
         uint8_t offset = (s.stateTime / 50) % 256;
         for (uint16_t i = 0; i < length; i++)
         {
             uint8_t pos = ((i * 255) / (length > 1 ? length - 1 : 1) + offset) % 256;
             uint8_t ww = 255 - pos;
             uint8_t cw = pos;
-            ww = FastLEDMath::scale8(ww, config.intensity);
-            cw = FastLEDMath::scale8(cw, config.intensity);
             segment->setPixel(i, 0, 0, 0, ww, cw);
         }
     }
@@ -358,9 +342,8 @@ class RGBWTestEffect : public Effect
      */
     void testAllFade(Segment* segment, State& s, uint16_t length, uint32_t deltaTime)
     {
-        auto& config = segment->getConfig();
         advanceFade(s, deltaTime);
-        uint8_t value = FastLEDMath::scale8(s.fadeValue, config.intensity);
+        uint8_t value = s.fadeValue;
         for (uint16_t i = 0; i < length; i++)
             segment->setPixel(i, value, value, value, value, value);
     }

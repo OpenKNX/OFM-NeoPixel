@@ -24,7 +24,6 @@
  *   - config.option3    -> FadeAmount
  *   - config.feature1   -> Direction (2D)
  *   - config.mode       -> Mode (0=Larson, 1=Center, 2=Scanner Dual)
- *   - config.intensity  -> Brightness
  *   - config.reverse    -> Invert initial direction
  *   - config.feature2   -> hsv2rgb_rainbow yellow brightness compensation
  *   - config.feature3   -> hsv2rgb_rainbow green correction hooks
@@ -285,7 +284,7 @@ class CylonEffect : public Effect
         const uint8_t hue = config.option1;
         const uint8_t eyeSizeIn = config.option2;
         const uint8_t fadeIn = config.option3;
-        const uint8_t brightness = config.intensity;
+        const uint8_t brightness = 255; // full level; the segment brightness dims
 
         const bool reverse = (config.reverse != 0);
         const bool yellowBoost = config.feature2;
@@ -430,7 +429,7 @@ class CylonEffect : public Effect
 
         if (cfg.mode == 2)
         {
-            const uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, cfg.intensity, cfg.feature2, cfg.feature3);
+            const uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, 255, 255, cfg.feature2, cfg.feature3);
             drawTwinEyes(dualPosition(segment, dim, deltaTime), dim, std::min<uint8_t>(20, eyeSize), [&](uint16_t p) {
                 if (vertical)
                     for (uint16_t x = 0; x < renderW; ++x) segment->setPixelGlobalXY(x, p, rgb >> 16, rgb >> 8, rgb);

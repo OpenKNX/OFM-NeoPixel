@@ -86,7 +86,6 @@ class FireEffect : public Effect
 
         auto& config = segment->getConfig();
 
-        const uint8_t intensity = config.intensity;    // Master brightness scaling (0..255)
         const uint8_t option1 = config.option1;        // Cooling control (0=default)
         const uint8_t option2 = config.option2;        // Sparking probability (0=default)
         const bool reverseDir = config.feature1;       // ReverseDirection (parameter 3)
@@ -159,15 +158,9 @@ class FireEffect : public Effect
                 color = heatColor(heat[cell]); // Normal fire
             }
 
-            // Apply master brightness
             uint8_t r = ((color >> 16) & 0xFF);
             uint8_t g = ((color >> 8) & 0xFF);
             uint8_t b = (color & 0xFF);
-
-            // Scale by master brightness
-            r = FastLEDMath::scale8(r, intensity);
-            g = FastLEDMath::scale8(g, intensity);
-            b = FastLEDMath::scale8(b, intensity);
 
             // Set pixel (optionally reverse direction)
             uint16_t pixelnum;
@@ -357,7 +350,6 @@ class FireEffect : public Effect
         uint8_t sparkingIn = cfg.option2 ? cfg.option2 : 120;
         bool blue = cfg.feature2;
         bool reverse = cfg.feature1; // ReverseDirection (parameter 3)
-        uint8_t intensity = cfg.intensity;
 
         const uint8_t steps = takeSteps(cfg.speed, deltaTime);
         for (uint8_t step = 0; step < steps; step++)
@@ -370,9 +362,9 @@ class FireEffect : public Effect
             {
                 const uint16_t row = reverse ? y : (h - 1 - y);
                 uint32_t color = blue ? blueFire(column[row]) : heatColor(column[row]);
-                uint8_t r = FastLEDMath::scale8((color >> 16) & 0xFF, intensity);
-                uint8_t g = FastLEDMath::scale8((color >> 8) & 0xFF, intensity);
-                uint8_t b = FastLEDMath::scale8(color & 0xFF, intensity);
+                uint8_t r = (color >> 16) & 0xFF;
+                uint8_t g = (color >> 8) & 0xFF;
+                uint8_t b = color & 0xFF;
                 fillCell2D(segment, x, y, geo.height, r, g, b);
             }
         }

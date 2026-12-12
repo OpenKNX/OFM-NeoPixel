@@ -109,11 +109,11 @@ class TheaterChaseEffect : public Effect
         }
 
         // Compute the single (non-rainbow) color once
-        uint8_t cr = FastLEDMath::scale8(config.r(), config.intensity);
-        uint8_t cg = FastLEDMath::scale8(config.g(), config.intensity);
-        uint8_t cb = FastLEDMath::scale8(config.b(), config.intensity);
-        uint8_t cww = FastLEDMath::scale8(config.ww(), config.intensity);
-        uint8_t ccw = FastLEDMath::scale8(config.cw(), config.intensity);
+        uint8_t cr = config.r();
+        uint8_t cg = config.g();
+        uint8_t cb = config.b();
+        uint8_t cww = config.ww();
+        uint8_t ccw = config.cw();
 
         // Light pixels starting from current position with dot size
         for (int16_t i = s.position; i < (int16_t)length; i += spacing)
@@ -123,7 +123,7 @@ class TheaterChaseEffect : public Effect
             uint8_t r, g, b, ww = 0, cw = 0;
             if (rainbow)
             {
-                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, config.intensity);
+                uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(s.hue, 255, 255);
                 r = (rgb >> 16) & 0xFF;
                 g = (rgb >> 8) & 0xFF;
                 b = rgb & 0xFF;
