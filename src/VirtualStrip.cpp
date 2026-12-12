@@ -214,6 +214,27 @@ PhysicalStrip* VirtualStrip::findPhysicalAtIndex(uint16_t virtualIndex, uint16_t
     return nullptr;
 }
 
+uint8_t VirtualStrip::physicalWhiteChannels(const PhysicalStrip* strip)
+{
+    const uint8_t chipChannels = ProtocolHelper::getChannelCount(strip->getProtocol());
+    if (ProtocolHelper::hasDualWhiteChannel(strip->getColorOrder()) && chipChannels >= 5) return 2;
+    if (ProtocolHelper::hasWhiteChannel(strip->getColorOrder()) && chipChannels >= 4) return 1;
+    return 0;
+}
+
+bool VirtualStrip::rangeOutputsWhite(uint16_t first, uint16_t last) const
+{
+    if (_bytesPerLed < 4) return false;
+    for (const auto& mapping : _physicalStrips)
+    {
+        const uint32_t from = mapping.virtualOffset;
+        const uint32_t to = from + mapping.physicalLedCount; // exclusive
+        if (to <= first || from > last) continue;
+        if (physicalWhiteChannels(mapping.physicalStrip) == 0) return false;
+    }
+    return true;
+}
+
 /**
  * @brief Write pixel to internal buffer
  * @param index Pixel index
@@ -546,9 +567,9 @@ bool VirtualStrip::syncToPhysical()
         // PhysicalStrip handles ColorOrder conversion based on its hardware
         // Check if this PHYSICAL strip supports RGBW or RGBCCT
         // The driver sends only the chip's channels: an order with white on a chip without it (GRBW on TM1914) stays RGB
-        const uint8_t chipChannels = ProtocolHelper::getChannelCount(pstrip->getProtocol());
-        bool physicalIsRGBW = ProtocolHelper::hasWhiteChannel(pstrip->getColorOrder()) && chipChannels >= 4;
-        bool physicalIsRGBCCT = ProtocolHelper::hasDualWhiteChannel(pstrip->getColorOrder()) && chipChannels >= 5;
+        const uint8_t physicalWhites = physicalWhiteChannels(pstrip);
+        bool physicalIsRGBW = physicalWhites >= 1;
+        bool physicalIsRGBCCT = physicalWhites == 2;
 
         for (uint16_t i = 0; i < count; i++)
         {

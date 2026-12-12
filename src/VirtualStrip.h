@@ -57,6 +57,13 @@ class VirtualStrip
     bool detachPhysicalStrip(PhysicalStrip* physicalStrip);
     uint16_t getPhysicalStripCount() const { return _physicalStrips.size(); }
     PhysicalStrip* getPhysicalStrip(uint16_t index) const;
+    /**
+     * @brief White channels syncToPhysical() sends to a strip: 0 = RGB, 1 = W, 2 = WW + CW
+     * @note A colour order with white on a chip without it (GRBW on TM1914) stays RGB.
+     */
+    static uint8_t physicalWhiteChannels(const PhysicalStrip* strip);
+    /** @brief true when every physical strip under the LEDs first..last (inclusive) outputs a white channel */
+    bool rangeOutputsWhite(uint16_t first, uint16_t last) const;
 
     // ====================================================================
     // Virtual Pixel API
