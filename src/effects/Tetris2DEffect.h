@@ -19,20 +19,43 @@
 #pragma once
 #include "../Segment.h"
 #include "Effect.h"
+#include "EffectGrid.h"
 #include "FastLEDMath.h"
 #include <string.h>
 
 class Tetris2DEffect : public Effect
 {
   private:
-    // Grid storage maximum. The active playfield (_pw/_ph) is clamped to the
-    // actual matrix size at runtime so the effect uses the full matrix width
-    // (blocks stay 1 pixel each — never stretched) and also works on smaller matrices.
-    static constexpr uint8_t MAXW = 32;
-    static constexpr uint8_t MAXH = 32;
+    // Playfield on the heap, one cell per LED of the whole matrix (blocks stay 1 pixel, never stretched);
+    // scale x scale LEDs per cell only when the heap is short. Layout: column tops, column holes and row
+    // fill counts for the AI (uint16 each), then the cells (column-major), then the flash mask per row.
+    EffectBuffer _mem;
+    EffectGrid _field;
+    uint16_t* _colTop = nullptr;  // AI: first occupied row per column (_ph = empty)
+    uint16_t* _colHoles = nullptr; // AI: empty cells below the column top
+    uint16_t* _rowFill = nullptr;  // AI: occupied cells per row
+    int32_t _boardHeight = 0, _boardHoles = 0, _boardBump = 0, _boardLines = 0; // AI: totals of the locked board
+    uint8_t* _cells = nullptr;     // 0=empty, 1-7=locked piece (hue-index+1)
+    uint8_t* _flashMask = nullptr; // 1 = full row (flashing)
 
-    // Grid: 0=empty, 1-7=locked piece (hue-index+1), 255=flash
-    uint8_t _grid[MAXW][MAXH];
+    uint8_t& cell(int16_t x, int16_t y) { return _cells[static_cast<size_t>(x) * _ph + y]; }
+    uint8_t cell(int16_t x, int16_t y) const { return _cells[static_cast<size_t>(x) * _ph + y]; }
+
+    void fitField(uint16_t mw, uint16_t mh)
+    {
+        _colTop = _colHoles = _rowFill = nullptr;
+        _cells = _flashMask = nullptr;
+        _pw = _ph = 0;
+        if (!_field.fit(_mem, mw, mh, 1, 2 * sizeof(uint16_t), sizeof(uint16_t) + 1, 4)) return;
+        _pw = _field.width;
+        _ph = _field.height;
+        uint8_t* p = _mem.data();
+        _colTop = reinterpret_cast<uint16_t*>(p);
+        _colHoles = _colTop + _pw;
+        _rowFill = _colHoles + _pw;
+        _cells = reinterpret_cast<uint8_t*>(_rowFill + _ph);
+        _flashMask = _cells + _field.cells();
+    }
 
     // 7 pieces × 4 rotations × 4 blocks × (dx,dy)
     static constexpr int8_t PIECES[7][4][4][2] = {
@@ -64,25 +87,30 @@ class Tetris2DEffect : public Effect
 
     uint8_t  _type;
     uint8_t  _rot;
-    int8_t   _px, _py;
+    int16_t  _px, _py;
     uint32_t _elapsed;
     uint32_t _flashTimer;
-    uint8_t  _flashMask[MAXH];
     bool     _flashing;
     bool     _gameOver;
     uint32_t _gameOverTimer;
     uint16_t _linesCleared;
     uint8_t  _rainbowHue;
-    uint8_t  _pw, _ph; ///< active playfield size (clamped to matrix, max MAXW×MAXH)
-    uint16_t _ox, _oy; ///< render offset to center the playfield on the matrix
+    uint16_t _pw, _ph; ///< playfield size in cells (0 = no playfield)
 
     // Auto-play AI state
     uint8_t  _aiTargetRot; ///< target rotation the AI steers towards
-    int8_t   _aiTargetX;   ///< target x column the AI steers towards
+    int16_t  _aiTargetX;   ///< target x column the AI steers towards
     bool     _aiPlanned;   ///< whether a target has been computed for the current piece
     uint32_t _aiMoveTimer; ///< accumulates time between visible AI moves
     uint8_t  _aiLevel;     ///< AI strength 0=beginner, 1=normal, 2=expert
-    static constexpr uint32_t AI_STEP_MS = 60; ///< one visible AI action every 60 ms
+    static constexpr uint32_t AI_STEP_MS = 60; ///< one visible AI action every 60 ms on a field up to 24 columns
+
+    /** @brief AI action interval: any column (pw / 2 moves + 3 rotations) within the fastest fall of 20 x 50 ms */
+    uint32_t aiStepMs() const
+    {
+        const uint32_t ms = 1000u / (_pw / 2u + 4u);
+        return ms > AI_STEP_MS ? AI_STEP_MS : (ms ? ms : 1u);
+    }
 
     static uint32_t mapLinear(uint32_t v, uint32_t inMin, uint32_t inMax,
                                uint32_t outMin, uint32_t outMax)
@@ -96,19 +124,19 @@ class Tetris2DEffect : public Effect
         return outMin - ((v - inMin) * (outMin - outMax) + span / 2) / span;
     }
 
-    bool cellFree(int8_t x, int8_t y) const
+    bool cellFree(int16_t x, int16_t y) const
     {
-        if (x < 0 || x >= _pw || y >= _ph) return false;
+        if (!_cells || x < 0 || x >= _pw || y >= _ph) return false;
         if (y < 0) return true;
-        return _grid[x][y] == 0;
+        return cell(x, y) == 0;
     }
 
-    bool pieceCanFit(uint8_t type, uint8_t rot, int8_t px, int8_t py) const
+    bool pieceCanFit(uint8_t type, uint8_t rot, int16_t px, int16_t py) const
     {
         for (uint8_t b = 0; b < 4; b++)
         {
-            int8_t bx = px + PIECES[type][rot][b][0];
-            int8_t by = py + PIECES[type][rot][b][1];
+            int16_t bx = px + PIECES[type][rot][b][0];
+            int16_t by = py + PIECES[type][rot][b][1];
             if (!cellFree(bx, by)) return false;
         }
         return true;
@@ -119,22 +147,22 @@ class Tetris2DEffect : public Effect
         uint8_t hue = static_cast<uint8_t>(_type + 1);
         for (uint8_t b = 0; b < 4; b++)
         {
-            int8_t bx = _px + PIECES[_type][_rot][b][0];
-            int8_t by = _py + PIECES[_type][_rot][b][1];
+            int16_t bx = _px + PIECES[_type][_rot][b][0];
+            int16_t by = _py + PIECES[_type][_rot][b][1];
             if (bx >= 0 && bx < _pw && by >= 0 && by < _ph)
-                _grid[bx][by] = hue;
+                cell(bx, by) = hue;
         }
     }
 
     uint8_t findFullLines()
     {
         uint8_t count = 0;
-        memset(_flashMask, 0, sizeof(_flashMask));
-        for (uint8_t y = 0; y < _ph; y++)
+        memset(_flashMask, 0, _ph);
+        for (uint16_t y = 0; y < _ph; y++)
         {
             bool full = true;
-            for (uint8_t x = 0; x < _pw; x++)
-                if (_grid[x][y] == 0) { full = false; break; }
+            for (uint16_t x = 0; x < _pw; x++)
+                if (cell(x, y) == 0) { full = false; break; }
             if (full) { _flashMask[y] = 1; count++; }
         }
         return count;
@@ -151,24 +179,24 @@ class Tetris2DEffect : public Effect
         // loop span forever. On a wide (e.g. 32-col) board a full line is rare, so the
         // hang only surfaced after minutes of play → looked like a random watchdog reboot
         // mid-Tetris. (See clearFullLines infinite-loop bug.)
-        int8_t dst = _ph - 1;
-        for (int8_t src = _ph - 1; src >= 0; src--)
+        int32_t dst = static_cast<int32_t>(_ph) - 1;
+        for (int32_t src = static_cast<int32_t>(_ph) - 1; src >= 0; src--)
         {
             if (_flashMask[src]) continue; // drop cleared rows
             if (dst != src)
-                for (uint8_t x = 0; x < _pw; x++) _grid[x][dst] = _grid[x][src];
+                for (uint16_t x = 0; x < _pw; x++) cell(x, dst) = cell(x, src);
             dst--;
         }
         for (; dst >= 0; dst--)
-            for (uint8_t x = 0; x < _pw; x++) _grid[x][dst] = 0;
-        memset(_flashMask, 0, sizeof(_flashMask));
+            for (uint16_t x = 0; x < _pw; x++) cell(x, dst) = 0;
+        memset(_flashMask, 0, _ph);
     }
 
     void spawnPiece()
     {
         _type = FastLEDMath::random8(7);
         _rot  = 0;
-        _px   = _pw / 2 - 1;
+        _px   = static_cast<int16_t>(_pw / 2) - 1;
         _py   = 0;
         _aiPlanned = false; // force the AI to plan a fresh target for this piece
         if (!pieceCanFit(_type, _rot, _px, _py))
@@ -181,7 +209,7 @@ class Tetris2DEffect : public Effect
     void tryRotate()
     {
         uint8_t newRot = (_rot + 1) & 3;
-        static constexpr int8_t kicks[] = {0, -1, 1, -2, 2};
+        static constexpr int16_t kicks[] = {0, -1, 1, -2, 2};
         for (uint8_t k = 0; k < 5; k++)
         {
             if (pieceCanFit(_type, newRot, _px + kicks[k], _py))
@@ -193,9 +221,9 @@ class Tetris2DEffect : public Effect
         }
     }
 
-    int8_t ghostDropY() const
+    int16_t ghostDropY() const
     {
-        int8_t gy = _py;
+        int16_t gy = _py;
         while (pieceCanFit(_type, _rot, _px, gy + 1)) gy++;
         return gy;
     }
@@ -204,58 +232,116 @@ class Tetris2DEffect : public Effect
     // Drop the given piece/rotation/column onto the CURRENT locked grid and rate
     // the resulting board. Higher score = better. Classic El-Tetris heuristic
     // (scaled to integers): reward cleared lines, punish height, holes, bumpiness.
-    int32_t scorePlacement(uint8_t type, uint8_t rot, int8_t px) const
-    {
-        // Resting Y: drop until the next row would collide.
-        int8_t gy = -4;
-        while (pieceCanFit(type, rot, px, gy + 1)) gy++;
-        if (!pieceCanFit(type, rot, px, gy)) return INT32_MIN; // column not reachable
+    // The board is summarised once per piece (analyseBoard); a placement only changes
+    // the columns and rows its 4 blocks touch, so no board copy is needed.
 
-        // Build a scratch board = current grid + this piece placed at (px, gy).
-        static uint8_t tmp[MAXW][MAXH];
-        for (uint8_t x = 0; x < _pw; x++)
-            for (uint8_t y = 0; y < _ph; y++)
-                tmp[x][y] = _grid[x][y];
+    /** @brief Column tops, holes below them and row fill counts of the locked board */
+    void analyseBoard()
+    {
+        memset(_rowFill, 0, _ph * sizeof(uint16_t));
+        for (uint16_t x = 0; x < _pw; x++)
+        {
+            uint16_t top = _ph, holes = 0;
+            for (uint16_t y = 0; y < _ph; y++)
+            {
+                if (cell(x, y))
+                {
+                    if (top == _ph) top = y;
+                    _rowFill[y]++;
+                }
+                else if (top != _ph)
+                    holes++;
+            }
+            _colTop[x] = top;
+            _colHoles[x] = holes;
+        }
+        _boardHeight = _boardHoles = _boardBump = _boardLines = 0;
+        for (uint16_t x = 0; x < _pw; x++)
+        {
+            const int32_t height = static_cast<int32_t>(_ph) - _colTop[x];
+            _boardHeight += height;
+            _boardHoles += _colHoles[x];
+            if (x > 0)
+            {
+                const int32_t d = height - (static_cast<int32_t>(_ph) - _colTop[x - 1]);
+                _boardBump += d < 0 ? -d : d;
+            }
+        }
+        for (uint16_t y = 0; y < _ph; y++)
+            if (_rowFill[y] == _pw) _boardLines++;
+    }
+
+    int32_t scorePlacement(uint8_t type, uint8_t rot, int16_t px) const
+    {
+        // Resting Y: the piece comes from above, so its first contact is the top of a column or the floor.
+        int32_t gy = INT32_MAX;
         for (uint8_t b = 0; b < 4; b++)
         {
-            int8_t bx = px + PIECES[type][rot][b][0];
-            int8_t by = gy + PIECES[type][rot][b][1];
-            if (bx >= 0 && bx < _pw && by >= 0 && by < _ph) tmp[bx][by] = 1;
-            else if (by < 0) return INT32_MIN; // sticks out the top → game over move
+            const int16_t bx = px + PIECES[type][rot][b][0];
+            if (bx < 0 || bx >= _pw) return INT32_MIN; // column not reachable
+            const int32_t rest = static_cast<int32_t>(_colTop[bx]) - 1 - PIECES[type][rot][b][1];
+            if (rest < gy) gy = rest;
+        }
+        if (gy < -4) return INT32_MIN; // blocked at the spawn height
+        int16_t bxs[4], bys[4];
+        for (uint8_t b = 0; b < 4; b++)
+        {
+            bxs[b] = px + PIECES[type][rot][b][0];
+            bys[b] = static_cast<int16_t>(gy + PIECES[type][rot][b][1]);
+            if (bys[b] < 0) return INT32_MIN; // sticks out the top → game over move
         }
 
-        // Column heights + holes.
-        int32_t aggHeight = 0, holes = 0;
-        uint8_t colTop[MAXW];
-        for (uint8_t x = 0; x < _pw; x++)
+        // The piece covers the contiguous columns xa..xb; its cells lie above the column tops (empty).
+        int16_t xa = bxs[0], xb = bxs[0];
+        for (uint8_t b = 1; b < 4; b++)
         {
-            int8_t top = -1;
-            for (uint8_t y = 0; y < _ph; y++)
-                if (tmp[x][y]) { top = y; break; }
-            uint8_t h = (top < 0) ? 0 : static_cast<uint8_t>(_ph - top);
-            colTop[x] = h;
-            aggHeight += h;
-            if (top >= 0)
-                for (uint8_t y = top + 1; y < _ph; y++)
-                    if (!tmp[x][y]) holes++;
+            if (bxs[b] < xa) xa = bxs[b];
+            if (bxs[b] > xb) xb = bxs[b];
+        }
+        int16_t newTop[4] = {INT16_MAX, INT16_MAX, INT16_MAX, INT16_MAX};
+        uint8_t count[4] = {0, 0, 0, 0};
+        for (uint8_t b = 0; b < 4; b++)
+        {
+            const uint8_t i = static_cast<uint8_t>(bxs[b] - xa);
+            count[i]++;
+            if (bys[b] < newTop[i]) newTop[i] = bys[b];
+        }
+        auto topAfter = [&](int32_t x) -> int32_t {
+            return (x >= xa && x <= xb && count[x - xa]) ? newTop[x - xa] : static_cast<int32_t>(_colTop[x]);
+        };
+
+        // Column heights + holes: the board totals, corrected for the columns of the piece.
+        int32_t aggHeight = _boardHeight, holes = _boardHoles, bumpiness = _boardBump;
+        for (int32_t x = xa; x <= xb; x++)
+        {
+            const uint8_t i = static_cast<uint8_t>(x - xa);
+            if (!count[i]) continue;
+            const int32_t gap = static_cast<int32_t>(_colTop[x]) - newTop[i]; // >= 1
+            aggHeight += gap;
+            holes += (gap - 1) - (count[i] - 1); // empty cells between the new and the old top
+        }
+        const int32_t pa = xa > 1 ? xa : 1;
+        const int32_t pb = xb + 1 < static_cast<int32_t>(_pw) ? xb + 1 : static_cast<int32_t>(_pw) - 1;
+        for (int32_t x = pa; x <= pb; x++)
+        {
+            const int32_t before = static_cast<int32_t>(_colTop[x - 1]) - static_cast<int32_t>(_colTop[x]);
+            const int32_t after = topAfter(x - 1) - topAfter(x);
+            bumpiness += (after < 0 ? -after : after) - (before < 0 ? -before : before);
         }
 
-        // Bumpiness (sum of |height diffs| between neighbours).
-        int32_t bumpiness = 0;
-        for (uint8_t x = 0; x + 1 < _pw; x++)
+        // Completed lines: rows full already, plus rows the piece fills up.
+        int32_t lines = _boardLines;
+        for (uint8_t b = 0; b < 4; b++)
         {
-            int32_t d = static_cast<int32_t>(colTop[x]) - static_cast<int32_t>(colTop[x + 1]);
-            bumpiness += (d < 0) ? -d : d;
-        }
-
-        // Completed lines.
-        int32_t lines = 0;
-        for (uint8_t y = 0; y < _ph; y++)
-        {
-            bool full = true;
-            for (uint8_t x = 0; x < _pw; x++)
-                if (!tmp[x][y]) { full = false; break; }
-            if (full) lines++;
+            bool seen = false;
+            uint16_t fill = _rowFill[bys[b]];
+            for (uint8_t c = 0; c < 4; c++)
+            {
+                if (bys[c] != bys[b]) continue;
+                if (c < b) seen = true;
+                fill++;
+            }
+            if (!seen && fill == _pw) lines++;
         }
 
         return 76 * lines - 51 * aggHeight - 36 * holes - 18 * bumpiness;
@@ -266,9 +352,10 @@ class Tetris2DEffect : public Effect
         int32_t best = INT32_MIN;
         _aiTargetRot = _rot;
         _aiTargetX   = _px;
+        analyseBoard();
         for (uint8_t rot = 0; rot < 4; rot++)
         {
-            for (int8_t px = -1; px <= static_cast<int8_t>(_pw); px++)
+            for (int16_t px = -1; px <= static_cast<int16_t>(_pw); px++)
             {
                 int32_t s = scorePlacement(_type, rot, px);
                 if (s > best)
@@ -287,7 +374,8 @@ class Tetris2DEffect : public Effect
             for (uint8_t tries = 0; tries < 16; tries++)
             {
                 uint8_t rot = FastLEDMath::random8(4);
-                int8_t  px  = static_cast<int8_t>(FastLEDMath::random8(_pw));
+                int16_t px  = static_cast<int16_t>(_pw <= 255 ? FastLEDMath::random8(static_cast<uint8_t>(_pw))
+                                                              : FastLEDMath::random16(_pw));
                 if (scorePlacement(_type, rot, px) > INT32_MIN)
                 {
                     _aiTargetRot = rot;
@@ -305,8 +393,9 @@ class Tetris2DEffect : public Effect
         if (_rot != _aiTargetRot)        { tryRotate(); return; }
         if (_px < _aiTargetX)            { if (pieceCanFit(_type, _rot, _px + 1, _py)) { _px++; return; } }
         else if (_px > _aiTargetX)       { if (pieceCanFit(_type, _rot, _px - 1, _py)) { _px--; return; } }
-        // Aligned (or blocked): soft-drop to keep the demo snappy.
-        if (pieceCanFit(_type, _rot, _px, _py + 1)) _py++;
+        // Aligned (or blocked): soft-drop to keep the demo snappy, one row per 20 rows of playfield height.
+        const uint16_t dropRows = (_ph + 19) / 20;
+        for (uint16_t i = 0; i < dropRows && pieceCanFit(_type, _rot, _px, _py + 1); i++) _py++;
     }
 
     uint8_t getPieceHue(uint8_t type, uint8_t colorMode) const
@@ -316,29 +405,29 @@ class Tetris2DEffect : public Effect
         return PIECE_HUES[type];
     }
 
-    void drawXY(Segment* seg, int8_t x, int8_t y, uint8_t hue, uint8_t val, uint8_t sat = 255) const
+    void drawXY(Segment* seg, int16_t x, int16_t y, uint8_t hue, uint8_t val, uint8_t sat = 255) const
     {
         uint32_t rgb = FastLEDMath::hsv2rgb_rainbow(hue, sat, val);
-        seg->setPixelXY(x + _ox, y + _oy, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+        _field.fillCell(seg, x, y, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     }
 
     void renderGrid(Segment* seg, uint8_t bgBright, uint8_t colorMode) const
     {
-        for (uint8_t y = 0; y < _ph; y++)
+        for (uint16_t y = 0; y < _ph; y++)
         {
-            for (uint8_t x = 0; x < _pw; x++)
+            for (uint16_t x = 0; x < _pw; x++)
             {
-                uint8_t cell = _grid[x][y];
-                if (cell == 0)
+                const uint8_t c = cell(x, y);
+                if (c == 0)
                 {
                     if (bgBright > 0 && (x % 2 == 0) && (y % 2 == 0))
                         drawXY(seg, x, y, 0, bgBright, 0);
                     else
-                        seg->setPixelXY(x + _ox, y + _oy, 0, 0, 0);
+                        _field.fillCell(seg, x, y, 0, 0, 0);
                 }
                 else
                 {
-                    uint8_t idx = cell - 1;
+                    uint8_t idx = c - 1;
                     uint8_t hue;
                     if (colorMode == 2)      hue = static_cast<uint8_t>(x * 25 + y * 13);
                     else if (colorMode == 1) hue = static_cast<uint8_t>(idx * 36 + y * 7);
@@ -358,20 +447,19 @@ class Tetris2DEffect : public Effect
           _elapsed(0), _flashTimer(0), _flashing(false),
           _gameOver(false), _gameOverTimer(0),
           _linesCleared(0), _rainbowHue(0),
-          _pw(MAXW), _ph(MAXH), _ox(0), _oy(0),
+          _pw(0), _ph(0),
           _aiTargetRot(0), _aiTargetX(0), _aiPlanned(false), _aiMoveTimer(0),
           _aiLevel(2)
     {
-        memset(_grid, 0, sizeof(_grid));
-        memset(_flashMask, 0, sizeof(_flashMask));
-        spawnPiece();
+        // The first update2D() fits the playfield to the matrix and starts the game.
     }
 
     void resetGame(Segment* seg = nullptr)
     {
         (void)seg;
-        memset(_grid, 0, sizeof(_grid));
-        memset(_flashMask, 0, sizeof(_flashMask));
+        if (!_cells) return;
+        memset(_cells, 0, _field.cells());
+        memset(_flashMask, 0, _ph);
         _gameOver = _flashing = false;
         _gameOverTimer = _flashTimer = _elapsed = _linesCleared = 0;
         _rainbowHue = 0;
@@ -564,29 +652,22 @@ class Tetris2DEffect : public Effect
         if (!segment) return;
         if (segment->getGeometry().is1D()) return;
 
-        // Adapt the playfield to the actual matrix (clamped to the grid storage maximum),
-        // so Tetris also runs on matrices smaller than 10×20 instead of staying black.
+        // The playfield is the whole matrix, so Tetris also runs on matrices smaller than 10×20.
         // Local panel size: the board is drawn with setPixelXY(), also inside an Effektkette.
         uint16_t mw = segment->getGeometry().width;
         uint16_t mh = segment->getGeometry().height;
-        if (mw == 0 || mh == 0) return;
-        uint8_t pw = static_cast<uint8_t>(mw < MAXW ? mw : MAXW);
-        uint8_t ph = static_cast<uint8_t>(mh < MAXH ? mh : MAXH);
-        if (pw < 4 || ph < 4) return; // too small for a playable board
-        if (pw != _pw || ph != _ph)
+        if (mw < 4 || mh < 4) return; // too small for a playable board
+        if (!_field.fitsMatrix(mw, mh))
         {
-            _pw = pw;
-            _ph = ph;
+            fitField(mw, mh);
             resetGame();
         }
-        // Center the playfield horizontally/vertically on the matrix.
-        _ox = static_cast<uint16_t>((mw - _pw) / 2);
-        _oy = static_cast<uint16_t>((mh - _ph) / 2);
-
-        // Blank the whole matrix so the centered margins stay black.
-        for (uint16_t yy = 0; yy < mh; yy++)
-            for (uint16_t xx = 0; xx < mw; xx++)
-                segment->setPixelXY(xx, yy, 0, 0, 0);
+        if (!_cells)
+        {
+            // Not even the coarsest playfield fits the heap: dark instead of the previous effect's last frame
+            segment->clear();
+            return;
+        }
 
         const auto& cfg   = segment->getConfig();
         const uint8_t spd       = cfg.speed   ? cfg.speed   : 128;
@@ -602,6 +683,9 @@ class Tetris2DEffect : public Effect
         uint32_t stepMs = mapLinear(spd, 1, 255, 2000, 50);
         uint16_t level  = _linesCleared / 10;
         if (stepMs > 30u * level) stepMs -= 30u * level; else stepMs = 50;
+        // A piece crosses a taller playfield in the time it takes on a classic 20-row one
+        if (_ph > 20) stepMs = (stepMs * 20u) / _ph;
+        if (stepMs == 0) stepMs = 1;
 
         // ── Flash animation ───────────────────────────────────────────────────
         if (_flashing)
@@ -613,10 +697,10 @@ class Tetris2DEffect : public Effect
             // that looked like the game "restarting" on every line clear.)
             renderGrid(segment, bgBright, colorMode);
             uint8_t v = (_flashTimer % 120 < 60) ? 255 : 0;
-            for (uint8_t y = 0; y < _ph; y++)
+            for (uint16_t y = 0; y < _ph; y++)
                 if (_flashMask[y])
-                    for (uint8_t x = 0; x < _pw; x++)
-                        segment->setPixelXY(x + _ox, y + _oy, v, v, v);
+                    for (uint16_t x = 0; x < _pw; x++)
+                        _field.fillCell(segment, x, y, v, v, v);
             if (_flashTimer >= 360)
             {
                 _flashing = false;
@@ -630,21 +714,24 @@ class Tetris2DEffect : public Effect
         if (_gameOver)
         {
             _gameOverTimer += deltaTime;
-            uint8_t sweepY = static_cast<uint8_t>((_gameOverTimer / 35) % (_ph + 8));
-            for (uint8_t y = 0; y < _ph; y++)
-                for (uint8_t x = 0; x < _pw; x++)
+            // The sweep crosses a taller playfield in the time it takes on a classic 20-row one
+            const uint32_t rowMs = (_ph > 20) ? ((700u / _ph) ? 700u / _ph : 1u) : 35u;
+            const uint16_t sweepY = static_cast<uint16_t>((_gameOverTimer / rowMs) % (_ph + 8u));
+            for (uint16_t y = 0; y < _ph; y++)
+                for (uint16_t x = 0; x < _pw; x++)
                 {
+                    const uint8_t c = cell(x, y);
                     if (y == sweepY % _ph)
-                        segment->setPixelXY(x + _ox, y + _oy, 255, 0, 0);
-                    else if (_grid[x][y])
+                        _field.fillCell(segment, x, y, 255, 0, 0);
+                    else if (c)
                     {
-                        uint8_t hue = PIECE_HUES[(_grid[x][y] - 1) < 7 ? (_grid[x][y] - 1) : 0];
+                        uint8_t hue = PIECE_HUES[(c - 1) < 7 ? (c - 1) : 0];
                         drawXY(segment, x, y, hue, 100);
                     }
                     else
-                        segment->setPixelXY(x + _ox, y + _oy, 0, 0, 0);
+                        _field.fillCell(segment, x, y, 0, 0, 0);
                 }
-            if (_gameOverTimer >= static_cast<uint32_t>((_ph + 8) * 35 + 400))
+            if (_gameOverTimer >= (_ph + 8u) * rowMs + 400u)
                 resetGame();
             return;
         }
@@ -658,16 +745,21 @@ class Tetris2DEffect : public Effect
             _aiLevel = static_cast<uint8_t>(autoMode - 1);
             if (!_aiPlanned) computeBestMove();
             _aiMoveTimer += deltaTime;
-            while (_aiMoveTimer >= AI_STEP_MS)
+            // At most one crossing of the field (pw / 2 + 8 moves) per frame; a longer backlog is dropped
+            const uint32_t aiMs = aiStepMs();
+            for (uint32_t moves = 0; _aiMoveTimer >= aiMs && moves < _pw / 2u + 8u; moves++)
             {
-                _aiMoveTimer -= AI_STEP_MS;
+                _aiMoveTimer -= aiMs;
                 aiStep();
             }
+            if (_aiMoveTimer >= aiMs) _aiMoveTimer = 0;
         }
 
         // ── Gravity ───────────────────────────────────────────────────────────
+        // Stops at a line flash or game over (the locked piece must not lock again) and after one full fall
+        // per frame (_ph + 1 steps); a longer backlog is dropped
         _elapsed += deltaTime;
-        while (_elapsed >= stepMs)
+        for (uint32_t steps = 0; _elapsed >= stepMs && steps <= _ph && !_flashing && !_gameOver; steps++)
         {
             _elapsed -= stepMs;
             if (pieceCanFit(_type, _rot, _px, _py + 1))
@@ -691,20 +783,21 @@ class Tetris2DEffect : public Effect
                 }
             }
         }
+        if (_elapsed >= stepMs) _elapsed = 0;
 
         // ── Render ────────────────────────────────────────────────────────────
         renderGrid(segment, bgBright, colorMode);
 
         if (showGhost)
         {
-            int8_t gy = ghostDropY();
+            int16_t gy = ghostDropY();
             if (gy != _py)
             {
                 uint8_t hue = getPieceHue(_type, colorMode);
                 for (uint8_t b = 0; b < 4; b++)
                 {
-                    int8_t bx = _px + PIECES[_type][_rot][b][0];
-                    int8_t by = gy  + PIECES[_type][_rot][b][1];
+                    int16_t bx = _px + PIECES[_type][_rot][b][0];
+                    int16_t by = gy  + PIECES[_type][_rot][b][1];
                     if (bx >= 0 && bx < _pw && by >= 0 && by < _ph)
                         drawXY(segment, bx, by, hue, 55, 180);
                 }
@@ -715,8 +808,8 @@ class Tetris2DEffect : public Effect
             uint8_t hue = getPieceHue(_type, colorMode);
             for (uint8_t b = 0; b < 4; b++)
             {
-                int8_t bx = _px + PIECES[_type][_rot][b][0];
-                int8_t by = _py + PIECES[_type][_rot][b][1];
+                int16_t bx = _px + PIECES[_type][_rot][b][0];
+                int16_t by = _py + PIECES[_type][_rot][b][1];
                 if (bx >= 0 && bx < _pw && by >= 0 && by < _ph)
                     drawXY(segment, bx, by, hue, 255);
             }
