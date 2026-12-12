@@ -914,6 +914,78 @@ void PIO_NeoPixel_SPI::rgbToBuffer(uint16_t index, uint8_t r, uint8_t g, uint8_t
 }
 
 /**
+ * @brief R, G, B of one LED from the frame buffer (inverse of rgbToBuffer())
+ */
+bool PIO_NeoPixel_SPI::getLedLevels(uint16_t index, uint8_t* rgb, uint8_t& scale31) const
+{
+    scale31 = 31;
+    if (!_inst || !_inst->buffer || !rgb || index >= _inst->ledCount) return false;
+
+    if (_inst->hasGlobalBrightness)
+    {
+        // One 32-bit word per LED: brightness byte in bits 31-24, colours in bits 23-0
+        const size_t wordIndex = (size_t)_inst->startFrameCount + ((_inst->dummyLedMode == 1) ? 1 : 0) + index;
+        if ((wordIndex + 1) * 4 > _inst->bufferSize) return false;
+        uint32_t word;
+        memcpy(&word, _inst->buffer + wordIndex * 4, sizeof(word));
+        scale31 = (uint8_t)((word >> 24) & 0x1F);
+        const uint8_t hi = (uint8_t)(word >> 16), mid = (uint8_t)(word >> 8), lo = (uint8_t)word;
+        switch (_inst->colorOrder)
+        {
+            case ColorOrder::RGB: rgb[0] = hi;  rgb[1] = mid; rgb[2] = lo;  break;
+            case ColorOrder::RBG: rgb[0] = hi;  rgb[2] = mid; rgb[1] = lo;  break;
+            case ColorOrder::GRB: rgb[1] = hi;  rgb[0] = mid; rgb[2] = lo;  break;
+            case ColorOrder::GBR: rgb[1] = hi;  rgb[2] = mid; rgb[0] = lo;  break;
+            case ColorOrder::BRG: rgb[2] = hi;  rgb[0] = mid; rgb[1] = lo;  break;
+            case ColorOrder::BGR:
+            default:              rgb[2] = hi;  rgb[1] = mid; rgb[0] = lo;  break;
+        }
+        return true;
+    }
+
+    const size_t off = (size_t)_inst->startFrameCount * 4 + (size_t)index * _inst->bytesPerLed;
+    if (off + _inst->bytesPerLed > _inst->bufferSize) return false;
+    const uint8_t* f = _inst->buffer + off;
+    uint8_t ch[3];
+    switch (_inst->protocol)
+    {
+        case LedProtocol::LPD8806:
+            for (uint8_t i = 0; i < 3; i++)
+                ch[i] = ProtocolHelper::unpackLpd8806(f[i]);
+            break;
+
+        case LedProtocol::LPD6803: // 1 + 5 + 5 + 5 bits, MSB first
+        {
+            const uint16_t w = (uint16_t)((f[0] << 8) | f[1]);
+            ch[0] = ProtocolHelper::widen5((uint8_t)(w >> 10));
+            ch[1] = ProtocolHelper::widen5((uint8_t)(w >> 5));
+            ch[2] = ProtocolHelper::widen5((uint8_t)w);
+            break;
+        }
+
+        case LedProtocol::P9813: // flag byte, then c2, c1, c0
+            ch[0] = f[3];
+            ch[1] = f[2];
+            ch[2] = f[1];
+            break;
+
+        default: // WS2801 and anything else: raw bytes in colour order
+            ch[0] = f[0];
+            ch[1] = f[1];
+            ch[2] = f[2];
+            break;
+    }
+
+    // Inverse of orderChannels() in rgbToBuffer(): ch[k] carries logical channel map[k] (3+ = white, none on SPI)
+    uint8_t map[6] = {0, 1, 2, 3, 4, 5};
+    ProtocolHelper::orderChannels(_inst->colorOrder, 0, 1, 2, 3, 4, map);
+    rgb[0] = rgb[1] = rgb[2] = 0;
+    for (uint8_t k = 0; k < 3; k++)
+        if (map[k] < 3) rgb[map[k]] = ch[k];
+    return true;
+}
+
+/**
  * Sends color data to LED strip
  *
  * Initiates transfer of LED data from buffer to hardware:

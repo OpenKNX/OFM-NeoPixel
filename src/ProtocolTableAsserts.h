@@ -99,6 +99,10 @@ namespace ProtocolTableAsserts
     static_assert(packLpd8806(128) == 0xC0, "LPD8806 half scale");
     static_assert(packLpd8806(2) == 0x81, "LPD8806 smallest visible step");
 
+    static_assert(unpackLpd8806(packLpd8806(0)) == 0, "LPD8806 decode black");
+    static_assert(unpackLpd8806(packLpd8806(255)) == 255, "LPD8806 decode full scale");
+    static_assert(unpackLpd8806(packLpd8806(128)) == 129, "LPD8806 decode half scale within one step");
+    static_assert(widen5(0) == 0 && widen5(31) == 255 && widen5(16) == 132, "5-bit channel widening");
     static_assert(packLpd6803(0, 0, 0) == 0x8000, "LPD6803 black keeps the leading one bit");
     static_assert(packLpd6803(255, 255, 255) == 0xFFFF, "LPD6803 white");
     static_assert(packLpd6803(255, 0, 0) == 0xFC00, "LPD6803 first channel only");

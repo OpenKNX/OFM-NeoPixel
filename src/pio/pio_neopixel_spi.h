@@ -143,6 +143,7 @@ class PIO_NeoPixel_SPI : public IHardwareDriver
     DriverCapabilities getCapabilities() const override;
     uint8_t* getBuffer() override { return _inst ? _inst->buffer : nullptr; }
     size_t getBufferSize() const override { return _inst ? _inst->bufferSize : 0; }
+    bool getLedLevels(uint16_t index, uint8_t* rgb, uint8_t& scale31) const override;
     bool isInitialized() const override { return _inst ? _inst->initialized : false; }
     DriverImplementation getDriverType() const override { return DriverImplementation::PIO_SPI; }
 

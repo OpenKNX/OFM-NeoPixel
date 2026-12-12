@@ -469,15 +469,23 @@ namespace
 
     uint32_t measurePhysicalCurrent(const PowerManager& power, PhysicalStrip* strip)
     {
+        if (!strip) return 0;
+        if (strip->isSpiStrip())
+        {
+            // SPI frames carry start frames, brightness bytes or packed channels; the driver decodes them
+            const IHardwareDriver* driver = strip->getDriver();
+            return driver ? power.calculateDriverCurrent(*driver, strip->getLedCount(), strip->getProtocol()) : 0;
+        }
         const uint8_t* buffer = strip->getBuffer();
         if (!buffer) return 0;
-        const auto protocol = strip->getProtocol();
-        if (strip->isSpiStrip())
-            return power.calculateTotalCurrent(buffer, strip->getLedCount(), bufferStride(strip), 255,
-                                               power.profileForProtocol(protocol));
-        return power.calculateStripCurrent(buffer, strip->getLedCount(), protocol, strip->getColorOrder());
+        return power.calculateStripCurrent(buffer, strip->getLedCount(), strip->getProtocol(), strip->getColorOrder());
     }
 } // namespace
+
+uint32_t NeoPixelManager::measureStripCurrent(PhysicalStrip* strip) const
+{
+    return measurePhysicalCurrent(_powerManager, strip);
+}
 
 bool NeoPixelManager::removeStrip(PhysicalStrip* strip)
 {

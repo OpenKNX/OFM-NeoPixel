@@ -646,6 +646,58 @@ void HW_NeoPixel_SPI::rgbToBuffer(uint16_t index, uint8_t r, uint8_t g, uint8_t 
 }
 
 /**
+ * @brief R, G, B of one LED from the frame buffer (inverse of setPixel() and rgbToBuffer())
+ */
+bool HW_NeoPixel_SPI::getLedLevels(uint16_t index, uint8_t* rgb, uint8_t& scale31) const
+{
+    scale31 = 31;
+    if (!_inst || !_inst->buffer || !rgb || index >= _inst->ledCount) return false;
+
+    uint8_t hw[3];
+    size_t offset;
+    switch (_inst->protocol)
+    {
+        case LedProtocol::APA102:
+        case LedProtocol::APA102_CLONE:
+        case LedProtocol::SK9822:
+            offset = (size_t)_inst->startFrameCount * 4 + ((_inst->dummyLedMode == 1) ? 4 : 0) + (size_t)index * 4;
+            if (offset + 4 > _inst->bufferSize) return false;
+            scale31 = _inst->buffer[offset] & 0x1F;
+            hw[0] = _inst->buffer[offset + 1];
+            hw[1] = _inst->buffer[offset + 2];
+            hw[2] = _inst->buffer[offset + 3];
+            break;
+
+        case LedProtocol::WS2801:
+        case LedProtocol::LPD8806:
+            offset = (size_t)index * 3;
+            if (offset + 3 > _inst->bufferSize) return false;
+            for (uint8_t i = 0; i < 3; i++)
+            {
+                const uint8_t v = _inst->buffer[offset + i];
+                hw[i] = (_inst->protocol == LedProtocol::LPD8806) ? ProtocolHelper::unpackLpd8806(v) : v;
+            }
+            break;
+
+        default:
+            return false; // rgbToBuffer() writes no other protocol
+    }
+
+    // Inverse of the colour order mapping in setPixel()
+    switch (_inst->colorOrder)
+    {
+        case ColorOrder::RBG: rgb[0] = hw[0]; rgb[2] = hw[1]; rgb[1] = hw[2]; break;
+        case ColorOrder::GRB: rgb[1] = hw[0]; rgb[0] = hw[1]; rgb[2] = hw[2]; break;
+        case ColorOrder::GBR: rgb[1] = hw[0]; rgb[2] = hw[1]; rgb[0] = hw[2]; break;
+        case ColorOrder::BRG: rgb[2] = hw[0]; rgb[0] = hw[1]; rgb[1] = hw[2]; break;
+        case ColorOrder::BGR: rgb[2] = hw[0]; rgb[1] = hw[1]; rgb[0] = hw[2]; break;
+        case ColorOrder::RGB:
+        default:              rgb[0] = hw[0]; rgb[1] = hw[1]; rgb[2] = hw[2]; break;
+    }
+    return true;
+}
+
+/**
  * Send start frame
  */
 void HW_NeoPixel_SPI::sendStartFrame()

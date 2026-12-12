@@ -4649,12 +4649,7 @@ bool NeoPixel::processPowerCommand(const std::string& args)
                 // Fallback: Calculate if not cached (e.g., strip with mode=Disabled)
                 if (!hasStats)
                 {
-                    stripCurrentMa = pm->calculateStripCurrent(
-                        phys->getBuffer(),
-                        phys->getLedCount(),
-                        phys->getProtocol(),
-                        phys->getColorOrder(),
-                        true); // hasDummyLed = true for APA102
+                    stripCurrentMa = _manager->measureStripCurrent(phys);
                     stripLimitMa = cfg->getMaxCurrentMa();
                     const uint32_t pct = stripLimitMa > 0 ? (stripCurrentMa * 100) / stripLimitMa : 0;
                     stripLoadPercent = (uint8_t)(pct > 100 ? 100 : pct);
@@ -4798,12 +4793,7 @@ bool NeoPixel::processPowerCommand(const std::string& args)
             openknx.logger.logWithValues("Max Current:      %u mA", cfg->getMaxCurrentMa());
 
             // Calculate current for this strip (universal function handles all protocols)
-            uint32_t stripCurrent = pm->calculateStripCurrent(
-                phys->getBuffer(),
-                phys->getLedCount(),
-                phys->getProtocol(),
-                phys->getColorOrder(),
-                true); // hasDummyLed for APA102
+            uint32_t stripCurrent = _manager->measureStripCurrent(phys);
 
             openknx.logger.logWithValues("Estimated Current: %u mA (%.2f W)",
                                          stripCurrent, phys->getPowerWatts(stripCurrent));

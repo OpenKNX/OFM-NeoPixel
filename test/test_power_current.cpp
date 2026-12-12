@@ -56,21 +56,48 @@ int main()
     assert(q.calculateTotalCurrent(px.data(), 100, 4, 200) == floorMa(exact));
     assert(q.calculatePixelCurrent(px[0], px[1], px[2], px[3], 0, 200) == floorMa((px[0] + px[1] + px[2] + px[3]) * 20.0 * 200 / 65025.0));
 
-    // APA102: start frame, optional dummy LED, frames [E0|b5, B, G, R]
-    q.setLedProfile(LedCurrentProfile(20, 18, 15));
-    for (int dummy = 0; dummy <= 1; dummy++)
+    // SPI strips: the driver decodes its frames; levels x 5-bit brightness / 31, LEDs it does not decode are dark
+    struct LevelDriver : IHardwareDriver
     {
-        std::vector<uint8_t> frame(4 + 4 * dummy + 4 * 250 + 16, 0);
-        double apa = 0;
-        size_t o = 4 + 4 * dummy;
-        for (int i = 0; i < 250; i++, o += 4)
+        std::vector<uint8_t> levels; // 4 bytes per LED: R, G, B, scale31 (scale 0xFF = not decoded)
+        bool init() override { return true; }
+        bool setPixel(uint16_t, uint8_t, uint8_t, uint8_t) override { return true; }
+        bool setPixel(uint16_t, uint8_t, uint8_t, uint8_t, uint8_t) override { return true; }
+        bool setPixel(uint16_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t) override { return true; }
+        bool show() override { return true; }
+        bool isBusy() override { return false; }
+        void clear() override {}
+        uint16_t getLedCount() const override { return uint16_t(levels.size() / 4); }
+        LedProtocol getProtocol() const override { return LedProtocol::APA102; }
+        DriverCapabilities getCapabilities() const override { return DriverCapabilities(); }
+        uint8_t* getBuffer() override { return nullptr; }
+        size_t getBufferSize() const override { return 0; }
+        bool isInitialized() const override { return true; }
+        DriverImplementation getDriverType() const override { return DriverImplementation::HARDWARE_SPI; }
+        PhysicalStripConfig* createDefaultConfig() const override { return nullptr; }
+        bool applyConfig(const PhysicalStripConfig*) override { return true; }
+        bool getLedLevels(uint16_t i, uint8_t* rgb, uint8_t& scale31) const override
         {
-            const uint8_t b5 = rnd() % 32;
-            frame[o] = 0xE0 | b5; frame[o + 1] = rnd(); frame[o + 2] = rnd(); frame[o + 3] = rnd();
-            apa += (frame[o + 3] * 20.0 + frame[o + 2] * 18.0 + frame[o + 1] * 15.0) / 255.0 * b5 / 31.0;
+            scale31 = 31;
+            if (levels[i * 4 + 3] == 0xFF) return false;
+            rgb[0] = levels[i * 4]; rgb[1] = levels[i * 4 + 1]; rgb[2] = levels[i * 4 + 2];
+            scale31 = levels[i * 4 + 3];
+            return true;
         }
-        assert(q.calculateStripCurrent(frame.data(), 250, LedProtocol::APA102, ColorOrder::BGR, dummy) == floorMa(apa));
+    } drv;
+    PowerManager s;
+    s.setCurrentPerLedMa(60); // APA102: 20 mA per channel
+    double spi = 0;
+    for (int i = 0; i < 250; i++)
+    {
+        const uint8_t r = rnd(), g = rnd(), b = rnd(), b5 = (i % 7 == 0) ? 0xFF : rnd() % 32;
+        drv.levels.insert(drv.levels.end(), {r, g, b, b5});
+        if (b5 != 0xFF) spi += (r + g + b) * 20.0 / 255.0 * b5 / 31.0;
     }
+    assert(s.calculateDriverCurrent(drv, 250, LedProtocol::APA102) == floorMa(spi));
+    drv.levels.assign(4 * 10, 0);
+    for (int i = 0; i < 10; i++) { drv.levels[i * 4] = drv.levels[i * 4 + 1] = drv.levels[i * 4 + 2] = 255; drv.levels[i * 4 + 3] = 31; }
+    assert(s.calculateDriverCurrent(drv, 10, LedProtocol::APA102) == 600);
 
     // A sum beyond uint32_t saturates instead of wrapping
     std::vector<uint8_t> full(65535u * 5, 255);

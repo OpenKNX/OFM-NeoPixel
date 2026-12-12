@@ -2474,6 +2474,8 @@ RGBCCT: Current(LED) += Current(WW) + Current(CW)
 
 `PowerManager` sums `value × MaxCurrent(channel)` over all channels and LEDs and divides by 255 once at the end; dividing each channel term on its own drops up to 1 mA per channel and LED (a 200-LED SK6812 strip at 8 mA per channel read 1000 mA instead of 1342 mA).
 
+SPI strips (APA102/SK9822, WS2801, LPD8806, LPD6803, P9813) are measured through their driver: `IHardwareDriver::getLedLevels()` decodes start frames, dummy LED, word layout and packed channels back to R, G, B plus the 5-bit global brightness, so framing bytes are never counted as colour. APA102: `Current = sum(value x MaxCurrent(channel)) / 255 x brightness5 / 31`.
+
 **Example:** WS2812B at full white (R=255, G=255, B=255)
 ```
 Current = (20mA × 255/255) + (20mA × 255/255) + (20mA × 255/255)
@@ -2757,6 +2759,13 @@ neo phys config 1 currentperled 60   # 60mA per LED
 ```
 
 ### Power Monitoring
+
+#### Current of One Strip
+
+```cpp
+// Estimate from the strip's current frame, before limiting (serial and SPI strips)
+uint32_t stripMa = mgr->measureStripCurrent(physicalStrip);
+```
 
 #### Requested vs. Actual Power
 

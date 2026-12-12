@@ -150,6 +150,17 @@ class IHardwareDriver
     virtual size_t getBufferSize() const = 0;
     virtual bool isInitialized() const = 0;
 
+    /**
+     * @brief R, G, B of one LED decoded from the frame buffer, for the current estimate
+     * @param rgb receives R, G, B (0-255); scale31 receives the per-LED global brightness (0-31, 31 without one)
+     * @return false when the driver does not decode its frames (the buffer then holds plain channel bytes)
+     */
+    virtual bool getLedLevels(uint16_t index, uint8_t* rgb, uint8_t& scale31) const
+    {
+        (void)index; (void)rgb; scale31 = 31;
+        return false;
+    }
+
     // Conservative deadline for one complete frame. Clockless drivers override
     // this from their real payload length and realised bit rate so long, healthy
     // strips are not mistaken for stalled transfers.
@@ -386,6 +397,22 @@ namespace ProtocolHelper
     constexpr uint8_t packLpd8806(uint8_t value)
     {
         return (uint8_t)(0x80 | (value >> 1));
+    }
+
+    /**
+     * @brief Value back from an LPD8806 data byte: the 7 bits widened to 0-255 (0x80 -> 0, 0xFF -> 255)
+     */
+    constexpr uint8_t unpackLpd8806(uint8_t data)
+    {
+        return (uint8_t)(((data & 0x7F) << 1) | ((data & 0x7F) >> 6));
+    }
+
+    /**
+     * @brief 5-bit channel widened to 0-255 (31 -> 255), the inverse of value >> 3 in packLpd6803()
+     */
+    constexpr uint8_t widen5(uint8_t value5)
+    {
+        return (uint8_t)(((value5 & 0x1F) << 3) | ((value5 & 0x1F) >> 2));
     }
 
     /**

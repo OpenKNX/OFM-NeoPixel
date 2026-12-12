@@ -18,6 +18,7 @@
 
 #pragma once
 #include <stdint.h>
+#include "IHardwareDriver.h"
 
 /**
  * LED Current Profile - per-color current consumption
@@ -478,29 +479,19 @@ class PowerManager
     }
 
     /**
-     * @brief Calculate total current consumption for any LED protocol (universal function)
-     * @param buffer Pointer to LED buffer (format depends on protocol)
-     * @param numPixels Number of actual LEDs
-     * @param protocol LED protocol (WS2812B, APA102, SK6812, etc.)
-     * @param order Color order (for determining bytes per pixel)
-     * @param hasDummyLed True if first LED frame should be skipped (APA102 dummy LED mode)
+     * @brief Current of a clockless (serial) strip, read from its frame buffer
+     * @param buffer Driver frame buffer (serial prefix bytes such as TM1814 C1/C2 included)
+     * @param numPixels Number of LEDs
+     * @param protocol LED protocol
+     * @param order Color order on the wire (NONE = protocol default)
      * @return Total current in mA
-     *
-     * This function automatically handles different buffer formats:
-     * - APA102/SK9822: Special format with start frame, brightness byte, BGR order
-     * - WS2812B/SK6812/etc.: Standard RGB/RGBW/RGBCCT format
+     * @note SPI strips encode brightness and framing per driver; measure them with calculateDriverCurrent().
      */
     uint32_t calculateStripCurrent(const uint8_t* buffer, uint16_t numPixels, LedProtocol protocol,
-                                   ColorOrder order, bool hasDummyLed = false) const
+                                   ColorOrder order) const
     {
         if (!buffer || numPixels == 0)
             return 0;
-
-        // APA102/SK9822: Special buffer format
-        if (protocol == LedProtocol::APA102 || protocol == LedProtocol::APA102_CLONE || protocol == LedProtocol::SK9822)
-        {
-            return calculateAPA102Current(buffer, numPixels, hasDummyLed);
-        }
 
         if (order == ColorOrder::NONE) order = ProtocolHelper::getColorOrder(protocol);
         const LedCurrentProfile profile = profileForProtocol(protocol, order);
@@ -525,55 +516,24 @@ class PowerManager
     }
 
     /**
-     * @brief Calculate total current consumption for APA102/SK9822 strips
-     * @param buffer Pointer to APA102 buffer (includes start frame, LED frames with brightness byte, end frame)
-     * @param numPixels Number of actual LEDs (excludes dummy LED)
-     * @param hasDummyLed True if first LED frame is dummy (skip it)
+     * @brief Current of a strip whose driver decodes its own frames (SPI: APA102 family, WS2801, LPD8806, ...)
+     * @param driver Driver of the strip; LEDs it does not decode count as dark
+     * @param numPixels Number of LEDs
+     * @param protocol LED protocol (selects the current profile)
      * @return Total current in mA
-     *
-     * APA102/SK9822 Buffer Format:
-     * - Start Frame: 4 bytes (0x00 0x00 0x00 0x00)
-     * - LED Frames: Each LED = 4 bytes [0xE0|brightness, Blue, Green, Red]
-     *   - Byte 0: 0xE0 + 5-bit brightness (0-31)
-     *   - Byte 1: Blue
-     *   - Byte 2: Green
-     *   - Byte 3: Red
-     * - End Frame: 4+ bytes
      */
-    uint32_t calculateAPA102Current(const uint8_t* buffer, uint16_t numPixels, bool hasDummyLed = true) const
+    uint32_t calculateDriverCurrent(const IHardwareDriver& driver, uint16_t numPixels, LedProtocol protocol) const
     {
-        if (!buffer || numPixels == 0)
-            return 0;
-
+        const LedCurrentProfile profile = profileForProtocol(protocol);
         uint64_t sum = 0; // units of mA/(255 x 31), divided once below
-
-        // Skip start frame (4 bytes)
-        size_t offset = 4;
-
-        // Skip dummy LED if present (sacrifice LED #0)
-        if (hasDummyLed)
+        uint8_t rgb[3];
+        for (uint16_t i = 0; i < numPixels; ++i)
         {
-            offset += 4;
+            uint8_t scale31 = 31;
+            if (!driver.getLedLevels(i, rgb, scale31)) continue;
+            // at most 3 x 255 x 65535 x 31, fits uint32_t
+            sum += pixelChannelSum(rgb[0], rgb[1], rgb[2], 0, 0, profile) * (scale31 > 31 ? 31u : scale31);
         }
-
-        // Process each LED frame
-        for (uint16_t i = 0; i < numPixels; i++)
-        {
-            // APA102 frame: [0xE0|brightness, B, G, R]
-            uint8_t brightnessByte = buffer[offset];
-            uint8_t b = buffer[offset + 1];
-            uint8_t g = buffer[offset + 2];
-            uint8_t r = buffer[offset + 3];
-
-            // Extract 5-bit brightness (0-31) from brightness byte
-            uint8_t brightness5bit = brightnessByte & 0x1F; // Mask lower 5 bits
-
-            // APA102 is RGB, no white channels; at most 3 x 255 x 65535 x 31, fits uint32_t
-            sum += pixelChannelSum(r, g, b, 0, 0, _profile) * brightness5bit;
-
-            offset += 4; // Move to next LED frame
-        }
-
         return divideCurrent(sum, 255u * 31u);
     }
 

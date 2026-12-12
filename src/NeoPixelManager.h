@@ -282,6 +282,12 @@ class NeoPixelManager
     }
 
     /**
+     * @brief Estimated current of one physical strip from its frame buffer, before limiting
+     * @return Current in mA (SPI strips decoded by their driver)
+     */
+    uint32_t measureStripCurrent(PhysicalStrip* strip) const;
+
+    /**
      * @brief Get power statistics for a specific PhysicalStrip
      * @param strip Physical strip pointer
      * @param currentMa Output: Current in mA
