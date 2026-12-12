@@ -574,8 +574,11 @@ Effect Objects (pool instances, EffectPool)
 ├─ BPMEffect            (~8 bytes)
 ├─ CylonEffect          (~8 bytes)
 ├─ ... (33 effects total, member-free ones ~8 bytes each)
-└─ Buffer effects: Fire 4624, GameOfLife2D ~2076, Snake2D 1560, Tetris2D 1104,
-   Lissajous2D 1040, Matrix2D 1036, StarfieldWarp2D 344, UfoSwarm2D 32 bytes
+└─ Buffer effects (object, 32-bit): Fire 544 (1D heat 512), GameOfLife2D 44,
+   Snake2D 56, Tetris2D 112, Lissajous2D 32, Matrix2D 44, StarfieldWarp2D 344,
+   UfoSwarm2D 32 bytes; Fire 2D, GameOfLife2D, Snake2D, Tetris2D, Lissajous2D
+   and Matrix2D keep their buffer on the heap (EffectBuffer, sized by the
+   matrix, e.g. 8 x 205: Fire 1640 B, Snake2D 8200 B)
 
 EffectPool
 └─ One static pointer per effect type; the instance is created on first use
@@ -584,8 +587,7 @@ Note: One pool instance per effect type, shared by the segments.
       Runtime state lives in the segment (EffectState + 16-byte scratch).
       Buffer effects (Fire, GameOfLife2D, Snake2D, Lissajous2D, Tetris2D,
       Matrix2D, StarfieldWarp2D, UfoSwarm2D): a segment gets its own heap
-      instance (e.g. Fire 4624 B) when the pool instance already renders
-      another segment.
+      instance when the pool instance already renders another segment.
 ```
 
 ### Total System Memory Example
