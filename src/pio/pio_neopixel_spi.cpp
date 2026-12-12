@@ -349,6 +349,13 @@ PIO_NeoPixel_SPI::PIO_NeoPixel_SPI(uint clkPin,
             const size_t dataOffset = (size_t)_inst->startFrameCount * 4;
             memset(_inst->buffer + dataOffset, 0x80, (size_t)_inst->ledCount * 3);
         }
+        else if (_inst->protocol == LedProtocol::P9813)
+        {
+            // P9813 black is flag 0xFF (11 + inverted top bits of 0) followed by three zero bytes.
+            const size_t dataOffset = (size_t)_inst->startFrameCount * 4;
+            for (uint16_t i = 0; i < _inst->ledCount; i++)
+                _inst->buffer[dataOffset + (size_t)i * 4] = ProtocolHelper::packP9813Flag(0, 0, 0);
+        }
     }
     else
     {
@@ -1232,14 +1239,11 @@ void PIO_NeoPixel_SPI::clear()
     }
     else
     {
-        // Other SPI protocols: Clear to zero
-        uint32_t startFrameWords = _inst->startFrameCount;
-        uint32_t dummyWords = (_inst->dummyLedMode == 1) ? 1 : 0;
-        uint32_t firstLedWordIdx = startFrameWords + dummyWords;
-
+        // Other SPI protocols: 2-4 bytes per LED, not one word; write each protocol's black encoding
+        // (LPD8806 0x80, LPD6803 leading 1 bit, P9813 flag byte) within the buffer
         for (uint16_t i = 0; i < _inst->ledCount; i++)
         {
-            wordBuffer[firstLedWordIdx + i] = 0x00000000;
+            rgbToBuffer(i, 0, 0, 0);
         }
     }
 
