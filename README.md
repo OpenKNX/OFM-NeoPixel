@@ -2472,6 +2472,8 @@ RGBW:   Current(LED) += Current(W)
 RGBCCT: Current(LED) += Current(WW) + Current(CW)
 ```
 
+`PowerManager` sums `value × MaxCurrent(channel)` over all channels and LEDs and divides by 255 once at the end; dividing each channel term on its own drops up to 1 mA per channel and LED (a 200-LED SK6812 strip at 8 mA per channel read 1000 mA instead of 1342 mA).
+
 **Example:** WS2812B at full white (R=255, G=255, B=255)
 ```
 Current = (20mA × 255/255) + (20mA × 255/255) + (20mA × 255/255)
@@ -2877,7 +2879,7 @@ segment->setBrightness(128);  // 50% brightness
 segment->setColor(255, 255, 255);  // White
 
 // Actual values in buffer: (127, 127, 127)
-// Power calculation sees: 127 × 3 × 20mA = 7.6mA per LED (not 60mA!)
+// Power calculation sees: 3 × 20mA × 127/255 = 29.9mA per LED (not 60mA!)
 ```
 
 **Result:** Power consumption shown in `neo power` reflects **actual** current after segment brightness is applied.

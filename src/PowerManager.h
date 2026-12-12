@@ -417,6 +417,27 @@ class PowerManager
     // ====================================================================
 
     /**
+     * @brief Sum of channel value x channel current of one pixel, in units of mA/255
+     * @note At most 5 x 255 x 65535 = 83,557,125; fits uint32_t.
+     */
+    static uint32_t pixelChannelSum(uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw,
+                                    const LedCurrentProfile& profile)
+    {
+        return uint32_t(r) * profile.redMA + uint32_t(g) * profile.greenMA + uint32_t(b) * profile.blueMA +
+               uint32_t(ww) * profile.warmWhiteMA + uint32_t(cw) * profile.coolWhiteMA;
+    }
+
+    /**
+     * @brief Divide a summed current once and saturate to uint32_t
+     * @note Dividing each channel term on its own drops up to 1 mA per channel and LED.
+     */
+    static uint32_t divideCurrent(uint64_t sum, uint32_t divisor)
+    {
+        const uint64_t ma = sum / divisor;
+        return ma > UINT32_MAX ? UINT32_MAX : uint32_t(ma);
+    }
+
+    /**
      * @brief Calculate current consumption for a single pixel (5-channel)
      * @param r Red value (0-255)
      * @param g Green value (0-255)
@@ -430,21 +451,8 @@ class PowerManager
      */
     uint32_t calculatePixelCurrent(uint8_t r, uint8_t g, uint8_t b, uint8_t ww, uint8_t cw, uint8_t hardwareBrightness = 255) const
     {
-        // For APA102/SK9822: Hardware brightness is a 5-bit global multiplier (0-31)
-        // Convert 0-255 -> 0-31 scale, then apply as additional multiplier
-        // Current = (RGB_Value / 255) × (HW_Brightness / 255) × MaxCurrent
-
-        // Optimize: Combine both divisions into one
-        // Instead of (r/255) * (hwb/255), we do r*hwb / (255*255)
-        uint32_t hwScale = hardwareBrightness; // 0-255
-
-        uint32_t current = 0;
-        current += (r * _profile.redMA * hwScale) / 65025; // 65025 = 255*255
-        current += (g * _profile.greenMA * hwScale) / 65025;
-        current += (b * _profile.blueMA * hwScale) / 65025;
-        current += (ww * _profile.warmWhiteMA * hwScale) / 65025;
-        current += (cw * _profile.coolWhiteMA * hwScale) / 65025;
-        return current;
+        // Current = sum(value x channel mA) / 255 x hardwareBrightness / 255, divided once
+        return divideCurrent(uint64_t(pixelChannelSum(r, g, b, ww, cw, _profile)) * hardwareBrightness, 65025);
     }
 
     /**
@@ -504,14 +512,16 @@ class PowerManager
         const uint8_t channelBytes = ProtocolHelper::getBitsPerChannel(protocol) / 8;
         const uint8_t channelCount = (packed * channelBytes <= stride) ? packed : stride / channelBytes;
         const uint8_t* pixel = buffer + ProtocolHelper::getSerialPrefixBytes(protocol);
-        uint32_t totalMa = 0;
+        uint64_t sum = 0; // units of mA/255, divided once below
         for (uint16_t i = 0; i < numPixels; ++i, pixel += stride)
         {
             // The serial drivers expand each 8-bit brightness to identical high/low bytes for 16-bit protocols.
+            uint32_t pixelSum = 0; // at most 5 x 255 x 65535
             for (uint8_t ch = 0; ch < channelCount; ++ch)
-                totalMa += uint32_t(pixel[ch * channelBytes]) * currentMa[channels[ch]] / 255;
+                pixelSum += uint32_t(pixel[ch * channelBytes]) * currentMa[channels[ch]];
+            sum += pixelSum;
         }
-        return totalMa;
+        return divideCurrent(sum, 255);
     }
 
     /**
@@ -535,7 +545,7 @@ class PowerManager
         if (!buffer || numPixels == 0)
             return 0;
 
-        uint32_t totalCurrent = 0;
+        uint64_t sum = 0; // units of mA/(255 x 31), divided once below
 
         // Skip start frame (4 bytes)
         size_t offset = 4;
@@ -558,17 +568,13 @@ class PowerManager
             // Extract 5-bit brightness (0-31) from brightness byte
             uint8_t brightness5bit = brightnessByte & 0x1F; // Mask lower 5 bits
 
-            // Scale to 0-255 for calculatePixelCurrent
-            // brightness5bit ranges 0-31, we scale to 0-255
-            uint8_t hardwareBrightness = (brightness5bit * 255) / 31;
-
-            // Calculate current for this pixel (APA102 is RGB, no white channels)
-            totalCurrent += calculatePixelCurrent(r, g, b, 0, 0, hardwareBrightness);
+            // APA102 is RGB, no white channels; at most 3 x 255 x 65535 x 31, fits uint32_t
+            sum += pixelChannelSum(r, g, b, 0, 0, _profile) * brightness5bit;
 
             offset += 4; // Move to next LED frame
         }
 
-        return totalCurrent;
+        return divideCurrent(sum, 255u * 31u);
     }
 
     /**
@@ -587,42 +593,20 @@ class PowerManager
     {
         if (!pixels || numPixels == 0) return 0;
 
-        uint32_t totalCurrent = 0;
+        uint64_t sum = 0; // units of mA/255, scaled by hardwareBrightness and divided once below
         for (uint16_t i = 0; i < numPixels; i++)
         {
             const size_t offset = (size_t)i * bytesPerPixel;
             const uint8_t ww = (bytesPerPixel >= 4) ? pixels[offset + 3] : 0;
             const uint8_t cw = (bytesPerPixel >= 5) ? pixels[offset + 4] : 0;
-            const uint32_t hw = hardwareBrightness;
-            totalCurrent += (pixels[offset] * profile.redMA * hw) / 65025;
-            totalCurrent += (pixels[offset + 1] * profile.greenMA * hw) / 65025;
-            totalCurrent += (pixels[offset + 2] * profile.blueMA * hw) / 65025;
-            totalCurrent += (ww * profile.warmWhiteMA * hw) / 65025;
-            totalCurrent += (cw * profile.coolWhiteMA * hw) / 65025;
+            sum += pixelChannelSum(pixels[offset], pixels[offset + 1], pixels[offset + 2], ww, cw, profile);
         }
-        return totalCurrent;
+        return divideCurrent(sum * hardwareBrightness, 65025);
     }
 
     uint32_t calculateTotalCurrent(const uint8_t* pixels, uint16_t numPixels, uint8_t bytesPerPixel, uint8_t hardwareBrightness = 255) const
     {
-        if (!pixels || numPixels == 0)
-            return 0;
-
-        uint32_t totalCurrent = 0;
-
-        for (uint16_t i = 0; i < numPixels; i++)
-        {
-            size_t offset = (size_t)i * bytesPerPixel;
-            uint8_t r = pixels[offset];
-            uint8_t g = pixels[offset + 1];
-            uint8_t b = pixels[offset + 2];
-            uint8_t ww = (bytesPerPixel >= 4) ? pixels[offset + 3] : 0;
-            uint8_t cw = (bytesPerPixel >= 5) ? pixels[offset + 4] : 0;
-
-            totalCurrent += calculatePixelCurrent(r, g, b, ww, cw, hardwareBrightness);
-        }
-
-        return totalCurrent;
+        return calculateTotalCurrent(pixels, numPixels, bytesPerPixel, hardwareBrightness, _profile);
     }
 
     /**
