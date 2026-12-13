@@ -122,6 +122,7 @@ void Segment::clearScratch()
 {
     static const unsigned char zero[EFFECT_SCRATCH_SIZE] = {};
     memcpy(_state.scratch, zero, sizeof(zero));
+    setEffectTime(0); // the effect time belongs to the effect's state
 }
 
 void Segment::reconstructInstance(Effect* effect)
@@ -637,6 +638,12 @@ void Segment::update(uint32_t deltaTime)
     {
         return; // No effect or no virtual strip
     }
+
+    // Effect time before the render, so the effect sees this frame's time; a stall does not jump the picture
+    const uint32_t timeStep = deltaTime > 1000u ? 1000u : deltaTime;
+    const uint32_t timeFrac = _effectTimeFrac + timeStep * _render->timeScale(this);
+    _effectTime += timeFrac >> 7;
+    _effectTimeFrac = static_cast<uint8_t>(timeFrac & 127u);
 
     // Route to dimensionally appropriate update function:
     // - 3D segment + effect supports 3D → update3D()

@@ -189,6 +189,13 @@ class Effect
         return false; // Default: Infinite
     }
 
+    /**
+     * @brief Rate of the segment's effect time (Segment::getEffectTime()): 128 = real time, 255 = about double
+     * @note An effect that derives its picture from the effect time alone renders the same frame on every
+     *       Effektkette device with the same time.
+     */
+    virtual uint8_t timeScale(const Segment* segment) const { return 128; }
+
     // ====================================================================
     // Parameter Introspection API (Self-Describing Effects)
     // ====================================================================

@@ -224,6 +224,19 @@ class Segment
     uint16_t getVirtualTotalLength() const { return _virtualTotalLength; }
     uint16_t getVirtualOffset() const { return _virtualOffset; }
 
+    /**
+     * @brief Effect time in ms: starts at 0 with the effect (with its scratch state), advances in update() by
+     *        deltaTime (at most 1000 ms per frame) x Effect::timeScale() / 128; stops while the segment is paused.
+     * @note The Effektkette master sends it, a slave sets it with setEffectTime(). Wraps after 2^32 ms (49.7 days at
+     *       128): an effect computed from it jumps once.
+     */
+    uint32_t getEffectTime() const { return _effectTime; }
+    void setEffectTime(uint32_t ms)
+    {
+        _effectTime = ms;
+        _effectTimeFrac = 0;
+    }
+
     // ====================================================================
     // Grouping & Spacing Configuration
     // ====================================================================
@@ -565,6 +578,8 @@ class Segment
     LedGeometry _geo;                 // 2D/3D matrix geometry (default = 1D)
     uint16_t _virtualTotalLength = 0; ///< Effektkette: total band length (0 = standalone)
     uint16_t _virtualOffset = 0;      ///< Effektkette: this segment's start in the band
+    uint32_t _effectTime = 0;         ///< see getEffectTime()
+    uint8_t _effectTimeFrac = 0;      ///< remainder of _effectTime in 1/128 ms
 
     // Helper: Recalculate virtual length based on grouping/spacing
     void recalculateVirtualLength();
