@@ -307,7 +307,7 @@ void loop() {
 | 6 | Cylon | Bouncing pixel |
 | 7 | Test | Channel test |
 
-The IDs above are the first eight of 37 effects (IDs 0–36). See the [Effects Reference](Effects.md) for the complete list.
+The IDs above are the first eight of 42 effects (IDs 0–41). See the [Effects Reference](Effects.md) for the complete list.
 
 ---
 

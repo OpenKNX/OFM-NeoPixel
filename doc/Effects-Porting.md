@@ -127,7 +127,7 @@ RainbowEffect rainbowEffect;
 
 ## Ported Effects
 
-The effect catalog currently contains **37 effects (IDs 0–36)**. The table below
+The effect catalog currently contains **42 effects (IDs 0–41)**. The table below
 lists the FastLED- and WLED-inspired effects; the 2D effects (IDs 19–32) are documented
 in the [Effects Reference](Effects.md).
 
@@ -156,6 +156,11 @@ in the [Effects Reference](Effects.md).
 | 34 | **Fireworks** | WLED Fireworks Starburst | 1D/2D, computed from the effect time |
 | 35 | **Pacifica** | Pacifica (Mark Kriegsman) | 1D/2D, four integer wave layers |
 | 36 | **Bouncing Balls** | WLED Bouncing Balls | 1D/2D, closed-form flights per ball |
+| 37 | **Fireflies** | Own design | 1D/2D, one band per firefly, computed from the effect time |
+| 38 | **Sunrise** | Own design (wake-up light) | 1D/2D, sky keyframes and sun disc, duration in minutes |
+| 39 | **Lava Lamp** | Metaballs | 1D/2D, polynomial falloff without a division per LED |
+| 40 | **Snowfall** | Own design | 1D/2D, flakes with sway and a growing snow cover |
+| 41 | **Starry Sky** | Own design | 1D/2D, hashed star field and shooting stars |
 
 > **Note:** Several formerly standalone effects were consolidated into modes of a
 > surviving effect: Twinkle/Confetti are modes of **Sparkle (10)**, and

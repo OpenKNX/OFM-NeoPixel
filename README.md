@@ -14,7 +14,7 @@ A high-performance, hardware-optimized LED control library for addressable RGB/R
 | Document | What's inside |
 |----------|---------------|
 | [Quickstart](doc/Quickstart.md) | Get a strip running in minutes |
-| [Effects](doc/Effects.md) | Catalogue of all 37 effects and their parameters |
+| [Effects](doc/Effects.md) | Catalogue of all 42 effects and their parameters |
 | [Effektmanager & Effektkette](doc/EM-Cue-Effektkette.md) | Cue sequencer + distributed cross-device rendering |
 | [Developer Guide](doc/Developer.md) | API reference + full console-command reference |
 | [Architecture](doc/Architecture.md) | System design & data-flow diagrams |
@@ -514,7 +514,7 @@ neo phys config 0 skipmask clear
 ```
 ┌──────────────────────────────────────────────────────┐
 │          Effect Pool (one instance per type)         │
-│  Solid │ Rainbow │ BPM │ Pride │ ... (37 effects)    │
+│  Solid │ Rainbow │ BPM │ Pride │ ... (42 effects)    │
 └────┬─────────┬──────┬─────┬──────────────────────────┘
      │         │      │     │
      └─────────┴──────┴─────┴────► Shared by 100 segments

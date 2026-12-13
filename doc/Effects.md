@@ -1,6 +1,6 @@
 # OFM-NeoPixel — Effects Reference
 
-This reference describes all 37 available light effects (numbers 0–36) in plain language.
+This reference describes all 42 available light effects (numbers 0–41) in plain language.
 It is aimed at end users without programming knowledge. For each effect you get:
 
 - **What you see** — the visual result in one or two sentences.
@@ -27,8 +27,9 @@ Notes:
 - **Build flags** (`-D` in the build flags of the application):
   - `NEOPIXEL_DISABLE_<X>` leaves out one effect (e.g. `NEOPIXEL_DISABLE_FIRE`); every effect except Solid has
     exactly one such flag, and its getter, instance and include are guarded by it.
-  - `NEOPIXEL_MINIMAL_EFFECTS` leaves out the 15 extended effects (Fire, Theater Chase, Sparkle, Breathing, Strobe,
-    Comet, Noise, Palette, Lightning, Gradient, Candle, Twinklefox, Fireworks, Pacifica, Bouncing Balls).
+  - `NEOPIXEL_MINIMAL_EFFECTS` leaves out the 20 extended effects (Fire, Theater Chase, Sparkle, Breathing, Strobe,
+    Comet, Noise, Palette, Lightning, Gradient, Candle, Twinklefox, Fireworks, Pacifica, Bouncing Balls, Fireflies,
+    Sunrise, Lava Lamp, Snowfall, Starry Sky).
   - `NEOPIXEL_DISABLE_2D` sets the flags of the 14 effects without `DIM_1D` in `getCapabilities()` (scroll text 19,
     20–32) in `EffectPool.h`.
 - **Fallback:** `getEffectByIndex(n)` returns `nullptr` for a left-out effect; `EffectPool::getEffectOrSolid(n)`
@@ -566,7 +567,82 @@ No additional options. Color and brightness are set via the general segment sett
 | Colour mode | **Colourful** – every ball its own colour. **Primary colour** – the segment colour with its white channels. **Colour per launch** – a new colour at every start. |
 | Reverse direction | Floor at the other end of the strip or column. |
 
-Fireworks, Pacifica and Bouncing Balls compute every frame from the effect time, so their picture does not depend
+---
+
+## 37 – Fireflies
+
+**What you see:** Fireflies glow up, fade out and appear again a little further on. Each one stays in its part of the column, so they spread over the whole matrix. In yellow-green the core glows brighter with a white channel.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Count | Fireflies on the whole area (1–64). |
+| Glow size | Radius of the glow in LEDs (1–8). |
+| Colour mode | **Yellow-green** – like real fireflies. **Primary colour** – the segment colour with its white channels. **Warm white**. **Colourful** – one colour per flash. |
+
+---
+
+## 38 – Sunrise
+
+**What you see:** The sky turns from night through dawn into warm daylight while the sun rises in the middle of the matrix. The sequence starts when the segment is switched on or the effect is selected. With a white channel it ends in warm white.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Duration (minutes) | Minutes from night to day (1–120). |
+| Sequence | **Sunrise** – ends bright. **Sunset** – ends dark. **Endless** – rise, day (half the duration), set and night (half the duration) in turn. |
+| Show sun | Draw the sun disc in the middle. |
+| Reverse direction | Horizon at the other end of the strip or column. |
+
+Sunrise has no speed option: the duration sets the pace, the effect time runs in real time. Sunrise and sunset hold the last picture; their effect time stops after 24.8 days, so it never wraps and the sequence does not restart on its own. In an effect chain all devices need the same duration and sequence: the master sends its effect time, not these settings.
+
+---
+
+## 39 – Lava Lamp
+
+**What you see:** Soft blobs rise slowly and sink again, and where they meet they flow into each other. Every column has its own blobs; on a tall narrow matrix a blob reaches the neighbour columns only a little. With a white channel the core of the blobs glows in white.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Blobs per column | Blobs in every column or on the strip (1–6). |
+| Blob size | Size of the blobs relative to the height (base radius 3–13 % of the height, at most 85 LEDs). |
+| Colour mode | **Lava** – orange blobs in dark red liquid. **Primary colour** – the segment colour with its white channels. **Ocean** – turquoise in blue. **Colourful** – each blob a slowly changing colour. |
+
+---
+
+## 40 – Snowfall
+
+**What you see:** Snowflakes drift down every column, each at its own pace, and a glittering snow cover grows at the floor (up to 6 % of the height, complete after two minutes at speed 128). In white the snow glows in cool white with a white channel.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Density | Flakes per 100 LEDs of a column (1–32, at most 64 per column). |
+| Colour mode | **White** – cool white channel, else from RGB. **Ice blue**. **Primary colour** – the segment colour with its white channels. |
+| Snow cover | A snow cover grows at the floor. |
+| Night sky | Level of a night-blue background (0 = dark). |
+| Reverse direction | The snow falls towards the other end. |
+
+---
+
+## 41 – Starry Sky
+
+**What you see:** Fixed stars twinkle softly, each with its own brightness and colour, and now and then a shooting star passes with a trail (along a column, diagonally on a wide matrix). With a white channel the stars use it, on RGB+CCT mixed warm and cool.
+**Dimension:** 1D and 2D.
+
+| Option | Meaning |
+|--------|---------|
+| Speed | Time scale (128 = real time, 255 ≈ double speed). |
+| Star density | Stars per 100 LEDs (1–30). |
+| Shooting stars per minute | Average shooting stars per minute (0 = none, up to 20). |
+| Colour mode | **Natural** – white, bluish and warm stars. **Primary colour** – the segment colour with its white channels. **Colourful** – one colour per star. |
+| Night sky | Level of a night-blue background (0 = dark). |
+
+Effects 34–41 compute every frame from the effect time, so their picture does not depend
 on the frame rate. They use the white channel of an RGBW strip, or warm and cool white together on an RGB+CCT strip,
 for white light; on an RGB strip white is mixed from RGB.
 A segment that spans an RGB strip mixes white from RGB, even when other strips of the device have a white channel.
