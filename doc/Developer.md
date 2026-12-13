@@ -859,8 +859,10 @@ passes an `xyToIndex()` result to `setPixel()`/`getPixel()` must convert it with
 bool setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b);
 bool setPixelGlobalXY(uint16_t x, uint16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t w);
 
-uint16_t getRenderWidth() const;   // global matrix width in band mode
+uint16_t getRenderWidth() const;   // global matrix width when isDistributed2D(), else the local width
 uint16_t getRenderHeight() const;
+bool isDistributed2D() const;      // band = panels of this height side by side (total and offset multiples of the height, panel inside)
+uint16_t getPanelColumns() const;  // columns the LEDs fill: min(width, ceil(LEDs / step)), step = h (columns), tile height (tiled), 1 (rows)
 ```
 
 **Example: 16×16 serpentine panel**

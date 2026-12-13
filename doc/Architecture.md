@@ -863,9 +863,13 @@ chain, pause sequence, time words): [EM-Cue-Effektkette.md](EM-Cue-Effektkette.m
   device's local window.
 ```
 
-**Matrix:** other 2D effects map the global position with `mapGlobalXYToLocal()`. Effects built on `EffectColumns`
-(34-41) compute only the columns of the window when total length and offset are multiples of the column height
-(`xFrom` = offset / height, `xTo` = `xFrom` + panel width, clamped to the width).
+**Matrix:** other 2D effects map the global position with `mapGlobalXYToLocal()`. The band is a global matrix only when
+`isDistributed2D()` holds: total length above the segment length, total length and offset multiples of the column height,
+the panel inside the band (offset / height + `getPanelColumns()` <= total / height; `getPanelColumns()` = min(width, ceil(segment length / step)),
+step = LEDs per column step of `xyToIndex()`: height for column wiring, tile height for tiled, 1 for rows). Otherwise `getRenderWidth()` is the local width and
+`mapGlobalXYToLocal()` maps 1:1 to the local matrix, so each device draws its own picture. Effects built on `EffectColumns`
+(34-41) compute only the columns of the window when `isDistributed2D()` holds
+(`xFrom` = offset / height, `xTo` = `xFrom` + `getPanelColumns()`, clamped to the width).
 
 ### Sync telegram (14 bytes)
 
