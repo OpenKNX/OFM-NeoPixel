@@ -91,12 +91,10 @@ struct EffectColumns
         xFrom = 0;
         xTo = width;
         // Effektkette: the panel window of mapGlobalXYToLocal(), so columns of other devices are not computed
-        const uint16_t total = seg->getVirtualTotalLength();
-        const uint16_t offset = seg->getVirtualOffset();
-        if (!is1D && total > 0 && height > 0 && total % height == 0 && offset % height == 0)
+        if (!is1D && seg->isDistributed2D())
         {
-            const uint32_t from = offset / height;
-            const uint32_t to = from + seg->getGeometry().width;
+            const uint32_t from = seg->getVirtualOffset() / height;
+            const uint32_t to = from + seg->getPanelColumns();
             xFrom = static_cast<uint16_t>(from < width ? from : width);
             xTo = static_cast<uint16_t>(to < width ? to : width);
         }

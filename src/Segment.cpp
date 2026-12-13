@@ -936,15 +936,34 @@ bool Segment::getPixelXY(uint16_t x, uint16_t y, uint8_t& r, uint8_t& g, uint8_t
     return getPixel(idx, r, g, b);
 }
 
+bool Segment::isDistributed2D() const
+{
+    if (_geo.is1D() || _geo.width == 0 || _geo.height == 0 || _virtualTotalLength <= _physicalLength) return false;
+    // Panels of equal height side by side along the band: band and offset in whole columns, panel inside the band
+    if ((_virtualTotalLength % _geo.height) != 0 || (_virtualOffset % _geo.height) != 0) return false;
+    return static_cast<uint32_t>(_virtualOffset / _geo.height) + getPanelColumns() <= _virtualTotalLength / _geo.height;
+}
+
+uint16_t Segment::getPanelColumns() const
+{
+    if (_geo.is1D() || _geo.height == 0) return 0;
+    // LEDs per column step of xyToIndex(): column wiring h, tiled the tile height (depth, 0 or above h = h), rows 1;
+    // a geometry wider than the segment has min(width, ceil(LEDs / step)) columns with LEDs
+    uint32_t step = 1;
+    if (_geo.topology == LedTopology::COLS_LINEAR || _geo.topology == LedTopology::COLS_SERPENTINE)
+        step = _geo.height;
+    else if (_geo.topology == LedTopology::COLS_LINEAR_TILED || _geo.topology == LedTopology::COLS_SERP_TILED)
+        step = (_geo.depth == 0 || _geo.depth > _geo.height) ? _geo.height : _geo.depth;
+    const uint32_t ledColumns = (static_cast<uint32_t>(_physicalLength) + step - 1) / step;
+    return static_cast<uint16_t>(ledColumns < _geo.width ? ledColumns : _geo.width);
+}
+
 uint16_t Segment::getRenderWidth() const
 {
     if (_geo.is1D()) return _virtualLength;
 
     // Distributed 2D across a virtual band: derive global width from band length and local panel height.
-    if (_virtualTotalLength > _physicalLength && _geo.height > 0 && (_virtualTotalLength % _geo.height) == 0)
-    {
-        return _virtualTotalLength / _geo.height;
-    }
+    if (isDistributed2D()) return _virtualTotalLength / _geo.height;
 
     return _geo.width;
 }
@@ -962,8 +981,8 @@ bool Segment::mapGlobalXYToLocal(uint16_t x, uint16_t y, uint16_t& localX, uint1
         return false;
     }
 
-    // Standalone/local matrix path.
-    if (_virtualTotalLength == 0)
+    // Standalone/local matrix path; also a band that does not split into panels of this height (getRenderWidth)
+    if (!isDistributed2D())
     {
         if (x >= _geo.width || y >= _geo.height) return false;
         localX = x;
@@ -975,12 +994,6 @@ bool Segment::mapGlobalXYToLocal(uint16_t x, uint16_t y, uint16_t& localX, uint1
     // Convention: panels of equal height are arranged SIDE BY SIDE along the band.
     // Global matrix = (totalLength / height) columns × height rows.
     // virtualOffset = LEDs before this panel → panelStartX = virtualOffset / height.
-    if (_geo.height == 0 || (_virtualTotalLength % _geo.height) != 0 ||
-        (_virtualOffset % _geo.height) != 0)
-    {
-        return false;
-    }
-
     const uint16_t globalWidth = _virtualTotalLength / _geo.height;
     if (x >= globalWidth || y >= _geo.height)
     {

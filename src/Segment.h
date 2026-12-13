@@ -348,6 +348,17 @@ class Segment
     uint16_t getRenderHeight() const;
 
     /**
+     * @brief True when this 2D segment is a panel of a global matrix over its virtual band.
+     *
+     * Needs band length and offset as multiples of the matrix height and the panel (getPanelColumns()) inside the band;
+     * otherwise render size and setPixelGlobalXY() use the local matrix.
+     */
+    bool isDistributed2D() const;
+
+    /** @brief Matrix columns this segment's LEDs fill: min(width, ceil(LEDs / LEDs per column step of the wiring)) */
+    uint16_t getPanelColumns() const;
+
+    /**
      * @brief Set a pixel by 3D coordinates (x, y, z).
      */
     bool setPixelXYZ(uint16_t x, uint16_t y, uint8_t z, uint8_t r, uint8_t g, uint8_t b);
