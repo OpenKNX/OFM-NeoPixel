@@ -74,7 +74,8 @@ Sync-Payload (14 B, die Belegung liegt in der Anwendung): Power-Flag, Effekt-ID,
 Helligkeit, CW, laufender EM, Cue-Nummer, Cue-Helligkeit und ein Wort der Effektzeit (abwechselnd Bit 0-15
 und Bit 16-31, mit dem oberen Wort Bit 14-15 in Byte 0). Nicht im Payload: effekt-spezifische Parameter (`option1-3`, `mode`, `feature1-3`); jedes Gerät nimmt die ETS-Werte
 seines eingestellten Segment-Effekts, für jeden anderen Effekt dessen Vorgaben. Byte 1 ist der Effekt, den die Anwendung gesetzt
-hat; `neo effect set` am Master ändert ihn nur während eines laufenden EM, die Effektzeit des Konsolen-Effekts geht aber immer mit.
+hat, auch über `neo effect set` (sofort gesendet, mit den Vorgaben des Effekts); während eines EM der gezeigte Effekt (die Konsole
+hält den EM nicht an, ein anderer Effekt geht höchstens 300 ms später an Slaves ohne eigenen Cue).
 
 **Lokales Offset-Eigentum:** Jeder Slave hält sein eigenes virtuelles Band-Fenster
 (`setVirtualBand(totalLength, offset)` am Segment). Der Master sendet **keine** Per-Slave-Offsets —
@@ -98,8 +99,9 @@ stehen; das obere Wort setzt Bit 16-31, die überlappenden Bit 14-15 entscheiden
 Slave hat die Zeit des Masters mit dem zweiten, spätestens dem dritten Telegramm mit Zeit, bei jeder Geschwindigkeit;
 danach liegt er bis auf die Laufzeit des Telegramms und 80 ms bei der Zeit des Masters. Keine Zeit bringen die
 Telegramme eines ausgeschalteten Masters und die in der Startverzögerung gesammelten (veraltet). Nach einem Telegramm
-ohne Zeit sendet der Master zuerst das untere Wort; ersetzt ein Telegramm ein noch nicht gesendetes, geht dessen Wort
-noch einmal.
+ohne Zeit und nach einem Neustart des Effekts (Zeit kleiner als im letzten Telegramm) sendet der Master zuerst das
+untere Wort, so landet ein Slave weit voraus (Zeit modulo 65536 ab 32768) nicht knapp unter 2^32; ersetzt ein Telegramm ein noch nicht
+gesendetes, geht dessen Wort noch einmal.
 
 Pause: Pausiert der Effektmanager des Masters, setzt er Bit 5 in Byte 0 (ein Wechsel geht nach höchstens 300 ms
 raus) und sendet seine stehende Zeit. Ein Slave mit eingeschaltetem Segment zeichnet noch ein Bild und pausiert dann

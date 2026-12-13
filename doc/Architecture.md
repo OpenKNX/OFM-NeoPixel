@@ -872,7 +872,7 @@ chain, pause sequence, time words): [EM-Cue-Effektkette.md](EM-Cue-Effektkette.m
 | Byte | Content |
 |------|---------|
 | 0 | Flags: bit 0 on, bit 1 bytes 12-13 carry a time, bit 2 that word is bits 16-31, bits 3-4 time bits 14-15 (with the high word), bit 5 segment on and paused (e.g. EM pause, `neo effect pause`) |
-| 1 | Effect number: the effect the application set (object, scene, ETS parameter, Studio, restored last state); while an EM runs on the master the effect the segment shows |
+| 1 | Effect number: the effect the application set (object, scene, ETS parameter, Studio, restored last state, `neo effect set`); while an EM runs on the master the effect the segment shows |
 | 2 | Speed |
 | 3-6 | R, G, B, WW |
 | 7 | Segment brightness (without global brightness) |
@@ -883,9 +883,10 @@ chain, pause sequence, time words): [EM-Cue-Effektkette.md](EM-Cue-Effektkette.m
 **Not in the telegram:** the effect parameters (`option1-3`, `mode`, `feature1-3`, e.g. number of rockets, density,
 sunrise duration and sequence). Each device takes them itself: the ETS values for the segment's configured effect, the
 effect defaults for any other, the cue values with its own cue. The same picture needs the same segment effect and
-values on every device. Console on the master: `neo effect set` changes byte 1 only while an EM runs, but the effect
-time of the console effect is always sent, so a slave showing the old effect jumps; `neo effect config` reaches the
-slaves only through the speed parameter (`cfg.speed`, byte 2).
+values on every device. Console on the master: `neo effect set` sets byte 1 and sends at once like the effect object;
+it loads the effect defaults, not the ETS values; during an EM it does not stop the EM, another effect goes within 300 ms
+as the shown effect (the same effect again: its new time with the heartbeat); `neo effect config` reaches the slaves only through the speed
+parameter (`cfg.speed`, byte 2).
 
 ### Effect time
 
@@ -900,6 +901,10 @@ slaves only through the speed parameter (`cfg.speed`, byte 2).
   the master's time with the second, at the latest the third telegram with a time. Afterwards only the low word
   corrects it (every second telegram with a time); it stays within 80 ms of the master's time at sending, the transit time is not
   compensated, and both clocks run free between corrections.
+- The master sends the low word first after a telegram without a time and after its effect time went back (effect
+  started again, `syncLastTimeMs`; a step back of 2^32 - 65536 ms or more counts as the wrap). A high word first would
+  set a slave whose time modulo 65536 is 32768 or more to just below 2^32, where Sonnenaufgang stops; the low word
+  moves it by at most 32768 ms.
 
 ### Slave behaviour
 

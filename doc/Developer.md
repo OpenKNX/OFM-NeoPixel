@@ -1309,7 +1309,7 @@ Segment indices are 0-based.
 | `neo chain override <seg> <0\|1>` | Slave local-override flag | `neo chain override 0 1` |
 | `neo chain trigger <seg>` | Send sync telegram now (master) | `neo chain trigger 0` |
 
-A master sends the effect the application set (object, scene, ETS parameter, Studio, restored last state). `neo effect set` does not change that number, except while an Effektmanager runs on the master (byte 1 is then the shown effect); the master still sends the effect time of the console effect, so a slave showing the old effect jumps. `neo effect config` stays local except the speed parameter, which writes `cfg.speed` (byte 2). The other effect parameters are not in the telegram: a device uses its ETS values for the segment's configured effect and the effect defaults for any other.
+A master sends the effect the application set (object, scene, ETS parameter, Studio, restored last state, `neo effect set`); while an Effektmanager runs on the master byte 1 is the shown effect. The application sends at once after `neo effect set`, also when the same effect is set again (restart at time 0); during an Effektmanager another effect goes within 300 ms, the same effect again with the heartbeat (the console does not stop the EM); the console loads the effect defaults, not the ETS values. `neo effect config` stays local except the speed parameter, which writes `cfg.speed` (byte 2). The other effect parameters are not in the telegram: a device uses its ETS values for the segment's configured effect and the effect defaults for any other.
 
 ### Update Commands
 
