@@ -117,6 +117,44 @@ struct EffectColumns
         return p;
     }
 
+    /** @brief Warm white: WW on RGBCCT, W with a red tint on RGBW, mixed from RGB without a white channel */
+    EffectPixel warmWhite(uint8_t level) const
+    {
+        EffectPixel p;
+        if (whites == 0)
+        {
+            p.r = level;
+            p.g = FastLEDMath::scale8(level, 170);
+            p.b = FastLEDMath::scale8(level, 80);
+        }
+        else
+        {
+            p.ww = level;
+            if (whites == 1) p.r = static_cast<uint8_t>(level / 8u);
+        }
+        return p;
+    }
+
+    /** @brief Cool white: CW on RGBCCT, W with a blue tint on RGBW, mixed from RGB without a white channel */
+    EffectPixel coolWhite(uint8_t level) const
+    {
+        EffectPixel p;
+        if (whites == 0)
+        {
+            p.r = FastLEDMath::scale8(level, 190);
+            p.g = FastLEDMath::scale8(level, 215);
+            p.b = level;
+        }
+        else if (whites == 1)
+        {
+            p.ww = level;
+            p.b = static_cast<uint8_t>(level / 6u);
+        }
+        else
+            p.cw = level;
+        return p;
+    }
+
     /** @brief Segment primary colour with its white channels, scaled by level */
     EffectPixel primary(const EffectConfig& cfg, uint8_t level) const
     {

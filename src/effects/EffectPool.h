@@ -142,6 +142,11 @@ class EffectPool
     static Effect* getFireworks();
     static Effect* getPacifica();
     static Effect* getBouncingBalls();
+    static Effect* getFireflies();
+    static Effect* getSunrise();
+    static Effect* getLavaLamp();
+    static Effect* getSnowfall();
+    static Effect* getStarrySky();
     // 2D effects
     static Effect* getScrollText();
     static Effect* getClock2D();

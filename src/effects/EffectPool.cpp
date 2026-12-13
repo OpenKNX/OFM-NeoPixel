@@ -140,6 +140,26 @@
         #include "BouncingBallsEffect.h"
     #endif
 
+    #ifndef NEOPIXEL_DISABLE_FIREFLIES
+        #include "FirefliesEffect.h"
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_SUNRISE
+        #include "SunriseEffect.h"
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_LAVALAMP
+        #include "LavaLampEffect.h"
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_SNOWFALL
+        #include "SnowfallEffect.h"
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_STARRYSKY
+        #include "StarrySkyEffect.h"
+    #endif
+
 #endif // NEOPIXEL_MINIMAL_EFFECTS
 
     // 2D effects (always included unless explicitly disabled)
@@ -280,6 +300,26 @@ static PacificaEffect* s_pacifica = nullptr;
 
     #ifndef NEOPIXEL_DISABLE_BOUNCINGBALLS
 static BouncingBallsEffect* s_bouncingBalls = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_FIREFLIES
+static FirefliesEffect* s_fireflies = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_SUNRISE
+static SunriseEffect* s_sunrise = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_LAVALAMP
+static LavaLampEffect* s_lavaLamp = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_SNOWFALL
+static SnowfallEffect* s_snowfall = nullptr;
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_STARRYSKY
+static StarrySkyEffect* s_starrySky = nullptr;
     #endif
 
 #endif // NEOPIXEL_MINIMAL_EFFECTS
@@ -625,6 +665,46 @@ Effect* EffectPool::getBouncingBalls()
 }
     #endif
 
+    #ifndef NEOPIXEL_DISABLE_FIREFLIES
+Effect* EffectPool::getFireflies()
+{
+    if (!s_fireflies) s_fireflies = new FirefliesEffect();
+    return s_fireflies;
+}
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_SUNRISE
+Effect* EffectPool::getSunrise()
+{
+    if (!s_sunrise) s_sunrise = new SunriseEffect();
+    return s_sunrise;
+}
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_LAVALAMP
+Effect* EffectPool::getLavaLamp()
+{
+    if (!s_lavaLamp) s_lavaLamp = new LavaLampEffect();
+    return s_lavaLamp;
+}
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_SNOWFALL
+Effect* EffectPool::getSnowfall()
+{
+    if (!s_snowfall) s_snowfall = new SnowfallEffect();
+    return s_snowfall;
+}
+    #endif
+
+    #ifndef NEOPIXEL_DISABLE_STARRYSKY
+Effect* EffectPool::getStarrySky()
+{
+    if (!s_starrySky) s_starrySky = new StarrySkyEffect();
+    return s_starrySky;
+}
+    #endif
+
 #endif // NEOPIXEL_MINIMAL_EFFECTS
 
 // ── 2D effects ───────────────────────────────────────────────────────────────
@@ -928,6 +1008,26 @@ Effect* EffectPool::getEffectByIndex(uint8_t index)
     n++;
 #if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_BOUNCINGBALLS)
     if (index == n) return getBouncingBalls();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_FIREFLIES)
+    if (index == n) return getFireflies();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_SUNRISE)
+    if (index == n) return getSunrise();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_LAVALAMP)
+    if (index == n) return getLavaLamp();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_SNOWFALL)
+    if (index == n) return getSnowfall();
+#endif
+    n++;
+#if !defined(NEOPIXEL_MINIMAL_EFFECTS) && !defined(NEOPIXEL_DISABLE_STARRYSKY)
+    if (index == n) return getStarrySky();
 #endif
     n++;
 
