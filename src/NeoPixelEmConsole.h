@@ -44,7 +44,7 @@ struct NeoEmSegStatus
     uint8_t lastEmId;     ///< Last EM (power-off persistence)
 };
 
-#define NEO_CHAIN_PAYLOAD_LEN 12      ///< bytes of an Effektkette sync telegram (OAM EffektketteSync::kPayloadLen)
+#define NEO_CHAIN_PAYLOAD_LEN 14      ///< bytes of an Effektkette sync telegram (OAM EffektketteSync::kPayloadLen)
 #define NEO_CHAIN_NONE 0xFFFFFFFFu    ///< ageMs / timeoutLeftMs: no value
 
 struct NeoChainSegStatus
@@ -62,7 +62,8 @@ struct NeoChainSegStatus
     uint32_t txCount;            ///< master: telegrams sent since boot
     uint32_t rxCount;            ///< slave: telegrams received since boot
     bool payloadValid;           ///< payload holds the last sent (master) / received (slave) telegram
-    uint8_t payload[NEO_CHAIN_PAYLOAD_LEN]; ///< power, effect, speed, r, g, b, w, bri, cw, em, cue, cueBri
+    uint8_t payload[NEO_CHAIN_PAYLOAD_LEN]; ///< flags, effect, speed, r, g, b, w, bri, cw, em, cue, cueBri, effect time word
+    uint32_t effectTime;         ///< effect time of the segment now (Segment::getEffectTime())
     bool masterEmShown;          ///< slave: shows a state of the master's EM
     uint8_t followEmId;          ///< slave: master EM whose own cue it shows (0 = none)
     uint8_t followCueNum;        ///< slave: that cue (1-based)

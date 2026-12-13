@@ -1282,10 +1282,20 @@ void NeoPixel::printChainInfo(int seg)
     if (st.payloadValid)
     {
         const uint8_t* p = st.payload;
-        openknx.logger.logWithValues("Payload:        power=%d effect=%d speed=%d rgb=(%d,%d,%d) w=%d bri=%d cw=%d",
-                                     p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+        // byte 0 bit 0: power, bit 5: paused (EM pause of the master)
+        openknx.logger.logWithValues("Payload:        power=%d paused=%d effect=%d speed=%d rgb=(%d,%d,%d) w=%d bri=%d cw=%d",
+                                     p[0] & 0x01, (p[0] >> 5) & 0x01, p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
         openknx.logger.logWithValues("                em=%d cue=%d cueBri=%d", p[9], p[10], p[11]);
+        // byte 0 bit 1: bytes 12-13 hold an effect time word, bit 2: bits 16-31 (bits 3-4: bits 14-15) instead of 0-15
+        if (!(p[0] & 0x02))
+            openknx.logger.log("                time: none");
+        else if (p[0] & 0x04)
+            openknx.logger.logWithValues("                time high word %u, bits 14-15 %u", (unsigned)((p[12] << 8) | p[13]),
+                                         (unsigned)((p[0] >> 3) & 0x03));
+        else
+            openknx.logger.logWithValues("                time low word %u", (unsigned)((p[12] << 8) | p[13]));
     }
+    openknx.logger.logWithValues("Effect time:    %lu ms", (unsigned long)st.effectTime);
     openknx.logger.logWithValues("Band:           total %d, offset %d", (int)st.virtualTotalLength, (int)st.virtualOffset);
 
     if (!master)
