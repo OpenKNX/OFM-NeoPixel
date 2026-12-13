@@ -72,7 +72,9 @@ Rollen: `syncMode = 1` Master (sendet Sync), `2` Slave (wendet Sync an), `0` aus
 
 Sync-Payload (14 B, die Belegung liegt in der Anwendung): Power-Flag, Effekt-ID, Speed, RGB, WW,
 Helligkeit, CW, laufender EM, Cue-Nummer, Cue-Helligkeit und ein Wort der Effektzeit (abwechselnd Bit 0-15
-und Bit 16-31, mit dem oberen Wort Bit 14-15 in Byte 0). Nicht im Payload: effekt-spezifische Parameter.
+und Bit 16-31, mit dem oberen Wort Bit 14-15 in Byte 0). Nicht im Payload: effekt-spezifische Parameter (`option1-3`, `mode`, `feature1-3`); jedes Gerät nimmt die ETS-Werte
+seines eingestellten Segment-Effekts, für jeden anderen Effekt dessen Vorgaben. Byte 1 ist der Effekt, den die Anwendung gesetzt
+hat; `neo effect set` am Master ändert ihn nur während eines laufenden EM, die Effektzeit des Konsolen-Effekts geht aber immer mit.
 
 **Lokales Offset-Eigentum:** Jeder Slave hält sein eigenes virtuelles Band-Fenster
 (`setVirtualBand(totalLength, offset)` am Segment). Der Master sendet **keine** Per-Slave-Offsets —

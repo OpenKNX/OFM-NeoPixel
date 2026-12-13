@@ -831,31 +831,90 @@ Existing 1D effects work unchanged on a 2D segment — they are rendered line by
 
 ## Effektkette (Distributed Rendering)
 
-Several KNX devices render one logical effect across a single **virtual band**. No pixels are streamed over the bus — each device computes the full effect but only draws its local window.
+Several KNX devices render one logical effect across a single **virtual band**. No pixels go over the bus: each
+device computes the effect for the whole band and draws only its own window. The library supplies the band, the
+effect time and the pause; the application (OAM) builds and applies the sync telegram. Engine details (EM over the
+chain, pause sequence, time words): [EM-Cue-Effektkette.md](EM-Cue-Effektkette.md).
 
 ```
   Virtual band: total length = 300
 
   ┌─────────────── Device A (Master) ───────────────┐
   │ setVirtualBand(total=300, offset=0)             │
-  │ effect computes f(t, 300), draws [0..99]        │
+  │ f(effect time, 300), draws [0..99]              │
   └───────────────┬─────────────────────────────────┘
-                  │ effect KO changes
+                  │ on a change (at most every 300 ms, an effect
+                  │ change by object at once) + heartbeat every 3 s
                   ▼
-         6-byte sync telegram (K40 group)
-          ┌───────┴────────┐
-          ▼                ▼
+     14-byte sync telegram (object "Effektkette Sync", DPT 16)
+          ┌───────┴─────────────────┐
+          ▼                         ▼
   ┌── Device B (Slave) ──┐  ┌── Device C (Slave) ──┐
   │ offset=100           │  │ offset=200           │
-  │ draws [100..199]     │  │ draws [200..299]      │
-  │ watchdog: off after  │  │ watchdog: off after   │
-  │ sync timeout         │  │ sync timeout          │
-  └──────────────────────┘  └───────────────────────┘
+  │ draws [100..199]     │  │ draws [200..299]     │
+  │ takes the effect     │  │ takes the effect     │
+  │ time of the master   │  │ time of the master   │
+  │ timeout: off after   │  │ timeout: off after   │
+  │ silence (ETS)        │  │ silence (ETS)        │
+  └──────────────────────┘  └──────────────────────┘
 
   getLength() returns 300 on every device, so the effect math is
-  identical everywhere. setPixel(i,...) silently drops pixels that
-  fall outside the device's local window → zero effect code changes.
+  identical everywhere. setPixel(i,...) drops pixels outside the
+  device's local window.
 ```
+
+**Matrix:** other 2D effects map the global position with `mapGlobalXYToLocal()`. Effects built on `EffectColumns`
+(34-41) compute only the columns of the window when total length and offset are multiples of the column height
+(`xFrom` = offset / height, `xTo` = `xFrom` + panel width, clamped to the width).
+
+### Sync telegram (14 bytes)
+
+| Byte | Content |
+|------|---------|
+| 0 | Flags: bit 0 on, bit 1 bytes 12-13 carry a time, bit 2 that word is bits 16-31, bits 3-4 time bits 14-15 (with the high word), bit 5 segment on and paused (e.g. EM pause, `neo effect pause`) |
+| 1 | Effect number: the effect the application set (object, scene, ETS parameter, Studio, restored last state); while an EM runs on the master the effect the segment shows |
+| 2 | Speed |
+| 3-6 | R, G, B, WW |
+| 7 | Segment brightness (without global brightness) |
+| 8 | CW (RGB+CCT only) |
+| 9-11 | Running EM of the master (0 = none), cue number, cue brightness |
+| 12-13 | Effect time word, high byte first: bits 0-15 and bits 16-31 in turn |
+
+**Not in the telegram:** the effect parameters (`option1-3`, `mode`, `feature1-3`, e.g. number of rockets, density,
+sunrise duration and sequence). Each device takes them itself: the ETS values for the segment's configured effect, the
+effect defaults for any other, the cue values with its own cue. The same picture needs the same segment effect and
+values on every device. Console on the master: `neo effect set` changes byte 1 only while an EM runs, but the effect
+time of the console effect is always sent, so a slave showing the old effect jumps; `neo effect config` reaches the
+slaves only through the speed parameter (`cfg.speed`, byte 2).
+
+### Effect time
+
+- `Segment::update()` advances the effect time by `min(dt, 1000) × timeScale() / 128` ms before the render; a new
+  effect and `resetEffectState()` set it to 0. `timeScale()` is 128 by default; Sonnenaufgang returns 0 from
+  2^31 ms in its sunrise and sunset sequence.
+- Effects that compute the frame from the effect time (34-41, Twinklefox, Plasma Nebula, TRON) show the same
+  picture on every device with the same effect and parameters. Effects with their own counter or random state
+  run per device.
+- A slave showing the same effect takes the time with `setEffectTime()`: the low word shifts it by the difference,
+  a difference below 80 ms stays; the high word sets bits 16-31, bits 14-15 decide the carry. A restarted slave has
+  the master's time with the second, at the latest the third telegram with a time. Afterwards only the low word
+  corrects it (every second telegram with a time); it stays within 80 ms of the master's time at sending, the transit time is not
+  compensated, and both clocks run free between corrections.
+
+### Slave behaviour
+
+- **Slave folgt:** "Alles" takes power, effect, colour, speed, brightness and the EM of the master; "Nur
+  Effektmanager" takes only a running EM and keeps its own state otherwise.
+- **Override policy:** "Sync übernimmt immer" lets a local command act until the next telegram; "Lokal hat Vorrang"
+  detaches the slave until the master state changes.
+- **Pause:** byte 0 bit 5; the slave draws one frame and pauses, then resumes without a restart when the bit clears,
+  on a lock, with its own EM or a local command, and after 10 s of silence when it showed the master's EM; a slave
+  paused without an EM of the master stays paused while the master is silent, until the slave timeout (if set)
+  switches it off, a local command comes or the master resumes.
+- **EM of the master:** a slave with the same EM and cue shows its own cue (`applyCue()` without `start()`), else
+  the master's effect and colour with its own effect parameters (ETS values for its configured effect, else defaults).
+- **Silence:** the ETS slave timeout switches a slave with "Alles" off; a slave that showed the master's EM returns
+  to its own state after 10 s.
 
 ---
 

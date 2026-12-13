@@ -647,7 +647,8 @@ on the frame rate. They use the white channel of an RGBW strip, or warm and cool
 for white light; on an RGB strip white is mixed from RGB.
 A segment that spans an RGB strip mixes white from RGB, even when other strips of the device have a white channel.
 A 3D segment shows them along the LED order. In an effect chain (Effektkette) each device computes only its own
-columns; the master sends its effect time, so a slave with the same effect shows the same picture.
+columns; the master sends its effect time, so a slave with the same effect and the same effect parameters shows the
+same picture. The telegram does not carry the effect parameters: set them the same on every device.
 
 ---
 
