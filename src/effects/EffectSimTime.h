@@ -1,10 +1,10 @@
 /**
  * @file EffectSimTime.h
- * @brief Speed-scaled effect time, hash and column plotting for effects computed from time alone
+ * @brief Hash and column plotting for effects computed from the effect time alone (Segment::getEffectTime())
  *
  * An effect that derives every pixel from its effect time and fixed hashes (no free-running random state)
- * renders the same picture on every device that has the same time, so one global matrix can span an
- * Effektkette once the effect time is shared.
+ * renders the same picture on every device that has the same time; the Effektkette master sends its effect time,
+ * so one global matrix can span the chain.
  *
  * @copyright Copyright (c) 2026 Erkan Çolak - OpenKNX (Licensed under GNU GPL v3.0)
  */
@@ -13,24 +13,6 @@
 #include "../Segment.h"
 #include "FastLEDMath.h"
 #include <stdint.h>
-
-/**
- * @brief Effect time in ms, advanced by the speed parameter (128 = real time); lives in the segment scratch
- * @note All-zero is the start state. ms wraps after 2^32 simulated ms (49.7 days at speed 128), the picture jumps once.
- */
-struct EffectSimTime
-{
-    uint32_t ms;   ///< simulated milliseconds
-    uint32_t frac; ///< remainder in 1/128 ms
-
-    void advance(uint32_t deltaMs, uint8_t speed)
-    {
-        if (deltaMs > 1000u) deltaMs = 1000u; // a stall does not jump the picture
-        frac += deltaMs * speed;
-        ms += frac >> 7;
-        frac &= 127u;
-    }
-};
 
 /** @brief 32-bit integer hash (lowbias32) */
 inline uint32_t effectHash(uint32_t value)

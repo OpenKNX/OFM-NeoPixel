@@ -14,11 +14,6 @@
 
 class TwinkleFoxEffect : public Effect
 {
-    struct State
-    {
-        uint32_t timeMs;
-    };
-
     struct Color
     {
         uint8_t r, g, b, w;
@@ -193,12 +188,12 @@ class TwinkleFoxEffect : public Effect
 
     void update(Segment* segment, uint32_t deltaTime) override
     {
+        (void)deltaTime; // the picture follows Segment::getEffectTime()
         if (!segment) return;
         const auto& cfg = segment->getConfig();
         const auto* strip = segment->getVirtualStrip();
         const bool hasWhite = strip && strip->getBytesPerLed() >= 4;
-        auto& timeMs = segment->effectScratch<State>().timeMs;
-        timeMs += deltaTime;
+        const uint32_t timeMs = segment->getEffectTime();
 
         const uint16_t length = segment->getLength();
         constexpr uint8_t cycleShift = 18;

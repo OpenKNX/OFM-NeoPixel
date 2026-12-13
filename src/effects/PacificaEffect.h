@@ -24,10 +24,6 @@
 class PacificaEffect : public Effect
 {
   private:
-    struct State
-    {
-        EffectSimTime time;
-    };
 
     /// One wave layer: wave numbers along the column (ky) and across the columns (kx) in 1/65536 turns per LED
     /// at wave size 128, travel in 1/65536 turns per ms, amplitude breathing period
@@ -201,16 +197,22 @@ class PacificaEffect : public Effect
         }
     }
 
-    void update(Segment* segment, uint32_t deltaTime) override { render(segment, deltaTime); }
-    void update2D(Segment* segment, uint32_t deltaTime) override { render(segment, deltaTime); }
+    /** @brief Speed sets the rate of the effect time (128 = real time) */
+    uint8_t timeScale(const Segment* segment) const override
+    {
+        const uint8_t speed = segment->getConfig().speed;
+        return speed ? speed : 128;
+    }
+
+    void update(Segment* segment, uint32_t deltaTime) override { render(segment); }
+    void update2D(Segment* segment, uint32_t deltaTime) override { render(segment); }
 
   private:
-    void render(Segment* segment, uint32_t deltaTime)
+    void render(Segment* segment)
     {
         if (!segment) return;
         const auto& cfg = segment->getConfig();
-        State& state = segment->effectScratch<State>();
-        state.time.advance(deltaTime, cfg.speed ? cfg.speed : 128);
+        const uint32_t t = segment->getEffectTime();
 
         EffectColumns field;
         segment->clear(); // LEDs of the segment outside the matrix stay dark
@@ -222,7 +224,6 @@ class PacificaEffect : public Effect
             {65536 / 73, -65536 / 43, 5, 31000},  // slow, across
             {65536 / 23, 65536 / 97, 13, 11000},  // ripples
         };
-        const uint32_t t = state.time.ms;
         // 1..127 maps to 12..126 so the shortest layer (23 LEDs at 128) keeps at least 2 LEDs per wave
         const uint32_t setting = cfg.option1 ? cfg.option1 : 1u;
         const uint32_t waveSize = setting >= 128u ? setting : 12u + (setting - 1u) * 115u / 127u;

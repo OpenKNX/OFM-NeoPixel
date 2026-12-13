@@ -26,10 +26,6 @@
 class BouncingBallsEffect : public Effect
 {
   private:
-    struct State
-    {
-        EffectSimTime time;
-    };
 
     static constexpr uint32_t REST_MS = 600; ///< rest on the floor before the next launch
 
@@ -215,16 +211,22 @@ class BouncingBallsEffect : public Effect
         }
     }
 
-    void update(Segment* segment, uint32_t deltaTime) override { render(segment, deltaTime); }
-    void update2D(Segment* segment, uint32_t deltaTime) override { render(segment, deltaTime); }
+    /** @brief Speed sets the rate of the effect time (128 = real time) */
+    uint8_t timeScale(const Segment* segment) const override
+    {
+        const uint8_t speed = segment->getConfig().speed;
+        return speed ? speed : 128;
+    }
+
+    void update(Segment* segment, uint32_t deltaTime) override { render(segment); }
+    void update2D(Segment* segment, uint32_t deltaTime) override { render(segment); }
 
   private:
-    void render(Segment* segment, uint32_t deltaTime)
+    void render(Segment* segment)
     {
         if (!segment) return;
         const auto& cfg = segment->getConfig();
-        State& state = segment->effectScratch<State>();
-        state.time.advance(deltaTime, cfg.speed ? cfg.speed : 128);
+        const uint32_t timeMs = segment->getEffectTime();
 
         EffectColumns field;
         segment->clear();
@@ -241,7 +243,7 @@ class BouncingBallsEffect : public Effect
             {
                 const uint32_t id = static_cast<uint32_t>(x) * 16u + b;
                 uint32_t round = 0;
-                const float bottom = ballHeight(id, state.time.ms, top, round);
+                const float bottom = ballHeight(id, timeMs, top, round);
 
                 EffectPixel color;
                 if (cfg.mode == 1)

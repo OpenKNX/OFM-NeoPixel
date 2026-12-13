@@ -125,6 +125,7 @@ class PlasmaNebula2DEffect : public Effect
 
     void update2D(Segment* segment, uint32_t deltaTime) override
     {
+        (void)deltaTime; // the picture follows Segment::getEffectTime()
         if (!segment) return;
         if (segment->getGeometry().is1D()) return;
 
@@ -138,7 +139,7 @@ class PlasmaNebula2DEffect : public Effect
         uint8_t contrast = cfg.option2 ? cfg.option2 : 170;
         uint8_t shift = cfg.option3;
 
-        uint8_t timePhase = static_cast<uint8_t>((millis() + deltaTime) / (3 + (255 - speed) / 20));
+        uint8_t timePhase = static_cast<uint8_t>(segment->getEffectTime() / (3 + (255 - speed) / 20));
 
         for (uint16_t y = 0; y < h; y++)
         {

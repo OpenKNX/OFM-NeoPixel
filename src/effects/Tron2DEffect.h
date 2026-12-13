@@ -152,6 +152,7 @@ class Tron2DEffect : public Effect
 
     void update2D(Segment* segment, uint32_t deltaTime) override
     {
+        (void)deltaTime; // the picture follows Segment::getEffectTime()
         if (!segment) return;
         if (segment->getGeometry().is1D()) return;
 
@@ -168,7 +169,7 @@ class Tron2DEffect : public Effect
         uint16_t travelX = mapU16(speed, 1, 255, 420, 70);
         uint16_t travelY = mapU16(speed, 1, 255, 520, 85);
 
-        uint32_t t = millis() + deltaTime;
+        uint32_t t = segment->getEffectTime(); // same time on every Effektkette device
         uint16_t scanX = (travelX > 0) ? ((t / travelX) % w) : 0;
         uint16_t scanY = (travelY > 0) ? ((t / travelY) % h) : 0;
 
