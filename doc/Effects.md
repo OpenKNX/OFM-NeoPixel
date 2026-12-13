@@ -571,7 +571,7 @@ on the frame rate. They use the white channel of an RGBW strip, or warm and cool
 for white light; on an RGB strip white is mixed from RGB.
 A segment that spans an RGB strip mixes white from RGB, even when other strips of the device have a white channel.
 A 3D segment shows them along the LED order. In an effect chain (Effektkette) each device computes only its own
-columns and runs its own effect time; the effects are not yet synchronised across devices.
+columns; the master sends its effect time, so a slave with the same effect shows the same picture.
 
 ---
 

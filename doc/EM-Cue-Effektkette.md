@@ -70,8 +70,9 @@ Bounds: Ein stale/zu großer Cue-Index wird auf 0 zurückgesetzt (`activeCueIdx 
 ## Effektkette (Master/Slave)
 Rollen: `syncMode = 1` Master (sendet Sync), `2` Slave (wendet Sync an), `0` aus.
 
-Sync-Payload (12 B, die Belegung liegt in der Anwendung): Power-Flag, Effekt-ID, Speed, RGB, WW,
-Helligkeit, CW, laufender EM, Cue-Nummer, Cue-Helligkeit. Nicht im Payload: effekt-spezifische Parameter.
+Sync-Payload (14 B, die Belegung liegt in der Anwendung): Power-Flag, Effekt-ID, Speed, RGB, WW,
+Helligkeit, CW, laufender EM, Cue-Nummer, Cue-Helligkeit und ein Wort der Effektzeit (abwechselnd Bit 0-15
+und Bit 16-31, mit dem oberen Wort Bit 14-15 in Byte 0). Nicht im Payload: effekt-spezifische Parameter.
 
 **Lokales Offset-Eigentum:** Jeder Slave hält sein eigenes virtuelles Band-Fenster
 (`setVirtualBand(totalLength, offset)` am Segment). Der Master sendet **keine** Per-Slave-Offsets —
@@ -89,7 +90,24 @@ flowchart LR
 ```
 
 Slave-Verhalten: Effekt-ID, Speed, Farbe und Helligkeit übernehmen, `lastSyncMs` aktualisieren; ein
-Watchdog schaltet das Segment nach Timeout ab.
+Watchdog schaltet das Segment nach Timeout ab. Zeigt der Slave denselben Effekt, übernimmt er die Effektzeit
+(`Segment::setEffectTime()`): Das untere Wort verschiebt sie um die Differenz, Abweichungen unter 80 ms bleiben
+stehen; das obere Wort setzt Bit 16-31, die überlappenden Bit 14-15 entscheiden den Übertrag. Ein neu gestarteter
+Slave hat die Zeit des Masters mit dem zweiten, spätestens dem dritten Telegramm mit Zeit, bei jeder Geschwindigkeit;
+danach liegt er bis auf die Laufzeit des Telegramms und 80 ms bei der Zeit des Masters. Keine Zeit bringen die
+Telegramme eines ausgeschalteten Masters und die in der Startverzögerung gesammelten (veraltet). Nach einem Telegramm
+ohne Zeit sendet der Master zuerst das untere Wort; ersetzt ein Telegramm ein noch nicht gesendetes, geht dessen Wort
+noch einmal.
+
+Pause: Pausiert der Effektmanager des Masters, setzt er Bit 5 in Byte 0 (ein Wechsel geht nach höchstens 300 ms
+raus) und sendet seine stehende Zeit. Ein Slave mit eingeschaltetem Segment zeichnet noch ein Bild und pausiert dann
+(`chainPaused`), so friert er auch nach einem Effektwechsel oder Einschalten im selben Telegramm ein Bild seines
+Effekts ein. Ändert ein späteres Telegramm in der Pause seine Zeit (Effektstart bei 0, die Wörter kommen nacheinander),
+zeichnet er ein Bild zur neuen Zeit und stellt die Zeit danach auf sie zurück; spätestens mit dem dritten Telegramm
+steht das Bild des Masters, bis auf ein Bild (ein Bildintervall mal Geschwindigkeit/128). Er setzt ohne Neustart des Effekts fort, sobald das Bit fehlt; ebenso, wenn der
+Master 10 s still ist, beim Sperren oder bei einem eigenen EM. Ein lokaler Befehl setzt ihn fort, bei „Sync übernimmt
+immer“ bis zum nächsten Telegramm. Die Pause zählt nicht als Änderung am Master: einen Slave unter „Lokal hat
+Vorrang“ holt sie nicht zurück. Ein Slave mit 1.0 kennt das Bit nicht und läuft weiter.
 
 **EM über die Kette:** Der Master behält beim EM sein Band (`setKeepVirtualBand(true)`) und sendet den
 aktiven Cue (`activeEmId()`, `activeCueNum()`, `cueBrightness()`). Der Slave wendet seinen eigenen Cue mit
@@ -130,8 +148,13 @@ sein Fenster → Übergänge bei x=31/32 und x=63/64 bleiben nahtlos.
 ## Bekannte Grenzen
 1. Cue-Parameter aktuell auf eine feste Slot-Anzahl begrenzt (Effekte mit mehr Parametern
    werden in Cues entsprechend gekappt).
-2. Effektkette synchronisiert keine Effektzeit: Effekte zählen ihre Zeit selbst ab ihrem Start,
-   Master und Slaves laufen auseinander; Pause und Cue-Überblendung des Masters laufen nicht mit.
+2. Effektzeit: Jedes Segment führt eine Effektzeit (`Segment::getEffectTime()`, ab Effektstart, Rate
+   `Effect::timeScale()`), der Master schickt sie mit, ein Slave mit demselben Effekt übernimmt sie. Gleich
+   laufen damit nur Effekte, die ihr Bild allein aus dieser Zeit rechnen (Feuerwerk, Pacifica, Hüpfende
+   Bälle, Twinklefox, Plasma Nebula, Tron); Effekte mit eigenem Zähler oder Zufallszustand laufen weiter je
+   Gerät. Die Cue-Überblendung des Masters läuft nicht mit, die Pause seines Effektmanagers schon. Ein eigener
+   Cue des Slaves braucht dieselbe Geschwindigkeit wie der des Masters, sonst setzt ihn jedes Telegramm mit dem
+   unteren Wort zurück (ohne Änderungen am Master alle 6 s, sobald die Abweichung 80 ms erreicht).
 3. Ein Slave folgt einem Master-EM nur mit eigenem, gleich eingestelltem EM; sonst zeigt er Effekt
    und Farbe mit seinen eigenen Effekt-Parametern.
 4. Verteiltes 2D über die Effektkette ist noch nicht vollständig modelliert: 2D-Effekte
@@ -141,6 +164,6 @@ sein Fenster → Übergänge bei x=31/32 und x=63/64 bleiben nahtlos.
 
 ## Nächste Schritte
 1. Cue-Parametermodell modernisieren (mehr Parameter, klare Typen, explizite Versionierung).
-2. Gemeinsame Effektzeit im Sync-Payload (Segment-Uhr statt eigener Zähler der Effekte).
+2. Weitere Effekte auf die Effektzeit umstellen (eigene Zähler, z. B. Strobe, Theater Chase, Comet, UFO).
 3. Zufalls-Simulationen (Game of Life, Snake, Tetris, Fire 2D) mit gemeinsamem Seed und Takt.
 4. Verteiltes 2D umsetzen (globaler Render-Raum + Slave-Clipping).
