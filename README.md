@@ -1461,14 +1461,14 @@ Configure and drive the distributed virtual band (one effect across multiple dev
 ```bash
 neo chain                              # Chain status table for all segments
 neo chain status [seg]                 # Effektkette status (all segments or one)
-neo chain set <seg> <off|master|slave> # Set Effektkette mode for a segment
+neo chain set <seg> <off|primary|secondary> # Set Effektkette mode (master/slave accepted)
 neo chain override <seg> <0|1>         # Set slave local-override flag
 neo chain trigger <seg>                # Send sync telegram now (master segment)
 neo chain ?                            # Detailed Effektkette help
 
 # Examples
-neo chain set 0 master                 # Make segment 0 the chain master
-neo chain set 0 slave                  # Make segment 0 a chain slave
+neo chain set 0 primary                # Make segment 0 the chain primary
+neo chain set 0 secondary              # Make segment 0 a chain secondary
 neo chain trigger 0                    # Re-broadcast the master sync telegram
 ```
 

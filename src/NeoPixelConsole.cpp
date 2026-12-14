@@ -260,10 +260,10 @@ bool NeoPixel::processCommand(const std::string command, bool diagnose)
 
         printHelpSectionHeader("Effektkette (Chain)");
         openknx.console.printHelpLine("neo chain status [seg]", "Show Effektkette status (all segments or one)");
-        openknx.console.printHelpLine("neo chain info <seg>", "Show last telegram, counters and slave state of a segment");
-        openknx.console.printHelpLine("neo chain set <seg> <off|master|slave>", "Set Effektkette mode for segment");
-        openknx.console.printHelpLine("neo chain override <seg> <0|1>", "Set slave local override flag");
-        openknx.console.printHelpLine("neo chain trigger <seg>", "Send sync telegram now (master segment)");
+        openknx.console.printHelpLine("neo chain info <seg>", "Show last telegram, counters and secondary state of a segment");
+        openknx.console.printHelpLine("neo chain set <seg> <m>", "Set Effektkette mode: off, primary, secondary (master/slave accepted)");
+        openknx.console.printHelpLine("neo chain override <seg> <0|1>", "Set secondary local override flag");
+        openknx.console.printHelpLine("neo chain trigger <seg>", "Send sync telegram now (primary segment)");
         openknx.console.printHelpLine("neo power", "Show detailed status of global + all strips");
         openknx.console.printHelpLine("neo power <n>", "Show power status for physical strip <n>");
 
@@ -456,15 +456,15 @@ bool NeoPixel::processCommand(const std::string command, bool diagnose)
     {
         printDetailHelpHeader("Effektkette Commands");
         openknx.console.printHelpLine("status [seg]", "Show Effektkette status (all segments or one)");
-        openknx.console.printHelpLine("info <seg>", "Show last telegram, counters and slave state");
-        openknx.console.printHelpLine("set <seg> <off|master|slave>", "Set segment sync mode");
-        openknx.console.printHelpLine("override <seg> <0|1>", "Enable/disable local slave override");
-        openknx.console.printHelpLine("trigger <seg>", "Send sync telegram now (master only)");
+        openknx.console.printHelpLine("info <seg>", "Show last telegram, counters and secondary state");
+        openknx.console.printHelpLine("set <seg> <mode>", "Set mode: off, primary, secondary (master/slave accepted)");
+        openknx.console.printHelpLine("override <seg> <0|1>", "Enable/disable local secondary override");
+        openknx.console.printHelpLine("trigger <seg>", "Send sync telegram now (primary only)");
         printDetailHelpSeparator();
         printDetailHelpParameter("<seg>=0-based Segment Index");
         printDetailHelpExample("neo chain status      Show chain status for all segments");
         printDetailHelpExample("neo chain info 0      Last telegram and state of segment 0");
-        printDetailHelpExample("neo chain set 0 slave Set segment 0 to slave");
+        printDetailHelpExample("neo chain set 0 secondary  Set segment 0 to secondary");
         printDetailHelpEnd();
         return true;
     }
@@ -945,7 +945,7 @@ bool NeoPixel::processCommand(const std::string command, bool diagnose)
         }
         if (sub == "?")
         {
-            openknx.logger.log("Usage: neo chain status [seg] | info <seg> | set <seg> <off|master|slave> | override <seg> <0|1> | trigger <seg>  (seg=0-based)");
+            openknx.logger.log("Usage: neo chain status [seg] | info <seg> | set <seg> <off|primary|secondary> | override <seg> <0|1> | trigger <seg>  (seg=0-based)");
             return true;
         }
         if (sub.compare(0, 7, "status ") == 0)
@@ -976,16 +976,16 @@ bool NeoPixel::processCommand(const std::string command, bool diagnose)
             char mode[16] = {0};
             if (!(ConsoleArgStream(sub.c_str() + 4) >> seg >> mode) || seg < 0)
             {
-                openknx.logger.log("Usage: neo chain set <seg> <off|master|slave>");
+                openknx.logger.log("Usage: neo chain set <seg> <off|primary|secondary>");
                 return true;
             }
             int modeValue = -1;
             if (strcmp(mode, "off") == 0) modeValue = 0;
-            else if (strcmp(mode, "master") == 0) modeValue = 1;
-            else if (strcmp(mode, "slave") == 0) modeValue = 2;
+            else if (strcmp(mode, "primary") == 0 || strcmp(mode, "master") == 0) modeValue = 1;
+            else if (strcmp(mode, "secondary") == 0 || strcmp(mode, "slave") == 0) modeValue = 2;
             if (modeValue < 0)
             {
-                openknx.logger.log("Usage: neo chain set <seg> <off|master|slave>");
+                openknx.logger.log("Usage: neo chain set <seg> <off|primary|secondary>");
                 return true;
             }
             if (openknxNeoPixelHandleEmChainAction(NEO_CHAIN_SET, seg, modeValue))
@@ -1021,7 +1021,7 @@ bool NeoPixel::processCommand(const std::string command, bool diagnose)
             return true;
         }
 
-        openknx.logger.log("Usage: neo chain status [seg] | info <seg> | set <seg> <off|master|slave> | override <seg> <0|1> | trigger <seg>  (seg=0-based)");
+        openknx.logger.log("Usage: neo chain status [seg] | info <seg> | set <seg> <off|primary|secondary> | override <seg> <0|1> | trigger <seg>  (seg=0-based)");
         return true;
     }
 
@@ -1214,8 +1214,8 @@ void NeoPixel::printChainStatusTable(int onlySeg)
     }
     else
     {
-        openknx.logger.log("Seg │ Mode   │ Pol │ TOut │ Ovr │ Age (s) │ VTotal │ VOff");
-        openknx.logger.log("────┼────────┼─────┼──────┼─────┼─────────┼────────┼──────");
+        openknx.logger.log("Seg │ Mode      │ Pol │ TOut │ Ovr │ Age (s) │ VTotal │ VOff");
+        openknx.logger.log("────┼───────────┼─────┼──────┼─────┼─────────┼────────┼──────");
 
         for (int i = 0; i < segCount; i++)
         {
@@ -1225,13 +1225,13 @@ void NeoPixel::printChainStatusTable(int onlySeg)
             if (!openknxNeoPixelGetChainStatus((uint8_t)i, st)) continue;
 
             const char* modeName = "off";
-            if (st.syncMode == 1) modeName = "master";
-            else if (st.syncMode == 2) modeName = "slave";
+            if (st.syncMode == 1) modeName = "primary";
+            else if (st.syncMode == 2) modeName = "secondary";
 
             char age[12] = "      -";
             if (st.syncMode != 0 && st.ageMs != NEO_CHAIN_NONE)
                 snprintf(age, sizeof(age), "%5lu.%lu", (unsigned long)(st.ageMs / 1000), (unsigned long)((st.ageMs % 1000) / 100));
-            openknx.logger.logWithValues("%3d │ %-6s │ %3d │ %4d │ %3d │ %s │ %6d │ %4d",
+            openknx.logger.logWithValues("%3d │ %-9s │ %3d │ %4d │ %3d │ %s │ %6d │ %4d",
                                          i,
                                          modeName,
                                          (int)st.overridePolicy,
@@ -1247,7 +1247,7 @@ void NeoPixel::printChainStatusTable(int onlySeg)
     openknx.logger.log("");
 }
 
-/** @brief Print the last telegram, counters and the slave state of one Effektkette segment */
+/** @brief Print the last telegram, counters and the secondary state of one Effektkette segment */
 void NeoPixel::printChainInfo(int seg)
 {
     const int segCount = openknxNeoPixelEmSegmentCount();
@@ -1258,7 +1258,7 @@ void NeoPixel::printChainInfo(int seg)
         return;
     }
 
-    const char* modeName = st.syncMode == 1 ? "master" : (st.syncMode == 2 ? "slave" : "off");
+    const char* modeName = st.syncMode == 1 ? "primary" : (st.syncMode == 2 ? "secondary" : "off");
     openknx.logger.log("");
     printSectionSeparator();
     openknx.logger.logWithValues("  Effektkette Info - Segment %d (%s)", seg, modeName);
@@ -1301,11 +1301,11 @@ void NeoPixel::printChainInfo(int seg)
     if (!master)
     {
         if (!st.masterEmShown)
-            openknx.logger.log("Master EM:      not shown");
+            openknx.logger.log("Primary EM:     not shown");
         else if (st.followEmId != 0)
-            openknx.logger.logWithValues("Master EM:      shown, own cue (EM %d, cue %d)", (int)st.followEmId, (int)st.followCueNum);
+            openknx.logger.logWithValues("Primary EM:     shown, own cue (EM %d, cue %d)", (int)st.followEmId, (int)st.followCueNum);
         else
-            openknx.logger.log("Master EM:      shown, master's effect and colour (no own cue)");
+            openknx.logger.log("Primary EM:     shown, primary's effect and colour (no own cue)");
         openknx.logger.logWithValues("Override:       flag %d, policy %d (%s)", st.localOverride ? 1 : 0, (int)st.overridePolicy,
                                      st.overridePolicy == 1 ? "local has priority" : "sync always wins, flag has no effect");
         openknx.logger.logWithValues("Ignores sync:   locked %s, own EM %s", st.locked ? "yes" : "no", st.ownEmRunning ? "yes" : "no");
@@ -1372,7 +1372,7 @@ void NeoPixel::printEmChainInfoCompact()
         {
             openknx.logger.logWithValues("  [%d] %s (Total %d, Offset %d%s)",
                                          i,
-                                         (st.syncMode == 1) ? "Master" : "Slave",
+                                         (st.syncMode == 1) ? "Primary" : "Secondary",
                                          (int)st.virtualTotalLength,
                                          (int)st.virtualOffset,
                                          st.localOverride ? ", Override" : "");
