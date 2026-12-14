@@ -578,7 +578,7 @@ Effect Objects (pool instances, EffectPool)
    Snake2D 56, Tetris2D 112, Lissajous2D 32, Matrix2D 44, StarfieldWarp2D 344,
    UfoSwarm2D 32 bytes; Fire 2D, GameOfLife2D, Snake2D, Tetris2D, Lissajous2D
    and Matrix2D keep their buffer on the heap (EffectBuffer, sized by the
-   matrix, e.g. 8 x 205: Fire 1640 B, Snake2D 8200 B)
+   matrix, e.g. 8 x 205: Fire 1640 B, Snake2D 13120 B: 8 B per cell)
 
 EffectPool
 └─ One static pointer per effect type; the instance is created on first use

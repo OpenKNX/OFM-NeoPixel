@@ -343,7 +343,7 @@ No additional options. Color and brightness are set via the general segment sett
 
 ## 21 – Snake 2D
 
-**What you see:** The classic Snake game runs on its own on the matrix: the snake eats food and grows.
+**What you see:** The classic Snake game runs on its own on the matrix: the snake eats food, grows and gets faster (twice as fast at half full). It keeps its tail reachable, so it does not trap itself; after one step per cell without food it heads straight for the food.
 **Dimension:** 2D.
 
 | Option | Meaning |

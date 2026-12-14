@@ -3,7 +3,9 @@
  * @brief Snake game effect for 2D LED matrices
  *
  * A classic snake game where the snake moves through a 2D grid,
- * eats food to grow, and resets when the grid is full.
+ * eats food to grow and gets faster (twice as fast at half full), and resets when the grid is full.
+ * It keeps its tail reachable while it can, so it does not trap itself; hungry after one step per cell,
+ * it heads straight for the food again.
  *
  * Parameters:
  *   0 Speed        — movement speed 1-255 (default: 64)
@@ -44,6 +46,9 @@ class Snake2DEffect : public Effect
     EffectBuffer _mem;
     EffectGrid _grid;
     uint8_t* _gridOccupied = nullptr;
+    uint8_t* _visit = nullptr;     // tail check: visited cells
+    uint16_t* _queue = nullptr;    // tail check: cells to visit
+    uint32_t _stepsSinceFood = 0;  // hungry after one step per cell: straight to the food again
     uint16_t _gridWidth = 0;
     uint16_t _gridHeight = 0;
 
@@ -51,14 +56,19 @@ class Snake2DEffect : public Effect
     {
         _snake = nullptr;
         _gridOccupied = nullptr;
+        _visit = nullptr;
+        _queue = nullptr;
         _gridWidth = _gridHeight = 0;
         _snakeLength = 0;
         _foodExists = false;
-        if (!_grid.fit(_mem, mw, mh, 1 + sizeof(SnakeSegment))) return;
+        if (!_grid.fit(_mem, mw, mh, 2 + sizeof(SnakeSegment) + sizeof(uint16_t))) return;
         _gridWidth = _grid.width;
         _gridHeight = _grid.height;
+        const size_t cells = _grid.cells();
         _snake = reinterpret_cast<SnakeSegment*>(_mem.data()); // first: 2-byte aligned
-        _gridOccupied = _mem.data() + _grid.cells() * sizeof(SnakeSegment);
+        _queue = reinterpret_cast<uint16_t*>(_mem.data() + cells * sizeof(SnakeSegment));
+        _gridOccupied = _mem.data() + cells * (sizeof(SnakeSegment) + sizeof(uint16_t));
+        _visit = _gridOccupied + cells;
     }
 
     // Supports inverted output ranges (outMax < outMin) — plain unsigned math
@@ -105,8 +115,42 @@ class Snake2DEffect : public Effect
         // _lastUpdate is a delta-time accumulator used by update2D().
         // Using absolute millis() here can stall the while-loop after resets.
         _lastUpdate = 0;
+        _stepsSinceFood = 0;
         _foodExists = false;
         spawnFood();
+    }
+
+    /** @brief After a move to (nx, ny): the head still reaches the tail, so the snake cannot trap itself */
+    bool tailReachable(uint16_t nx, uint16_t ny, bool ate)
+    {
+        const size_t cells = _grid.cells();
+        if (cells > 65535 || _snakeLength < 2) return true;
+        const SnakeSegment& oldTail = _snake[_snakeLength - 1];
+        const SnakeSegment& tail = ate ? oldTail : _snake[_snakeLength - 2];
+        memcpy(_visit, _gridOccupied, cells); // nonzero = body
+        if (!ate) _visit[static_cast<size_t>(oldTail.y) * _gridWidth + oldTail.x] = 0;
+        const size_t tailIdx = static_cast<size_t>(tail.y) * _gridWidth + tail.x;
+        const size_t headIdx = static_cast<size_t>(ny) * _gridWidth + nx;
+        _visit[tailIdx] = 0;
+        _visit[headIdx] = 1;
+        _queue[0] = static_cast<uint16_t>(headIdx);
+        size_t head = 0, end = 1;
+        while (head < end)
+        {
+            const size_t idx = _queue[head++];
+            const uint16_t x = static_cast<uint16_t>(idx % _gridWidth), y = static_cast<uint16_t>(idx / _gridWidth);
+            const size_t next[4] = {x + 1u < _gridWidth ? idx + 1 : cells, y + 1u < _gridHeight ? idx + _gridWidth : cells,
+                                    x > 0 ? idx - 1 : cells, y > 0 ? idx - _gridWidth : cells};
+            for (size_t n : next)
+            {
+                if (n >= cells) continue;
+                if (n == tailIdx) return true;
+                if (_visit[n]) continue;
+                _visit[n] = 1;
+                _queue[end++] = static_cast<uint16_t>(n);
+            }
+        }
+        return false;
     }
 
     // The tail cell frees up in the same tick the head moves (unless the snake
@@ -160,14 +204,25 @@ class Snake2DEffect : public Effect
         addPref(_direction);
         for (uint8_t d = 0; d < 4; d++) addPref(d);
 
+        // A move that keeps the tail reachable first; a hungry snake takes the first free cell
+        const bool careful = _stepsSinceFood <= _grid.cells();
+        uint8_t firstFree = 0xFF;
         for (uint8_t i = 0; i < count; i++)
         {
             const uint8_t dir = prefs[i];
-            if (!isCellBlocked(headX + DX[dir], headY + DY[dir]))
+            const uint16_t x = static_cast<uint16_t>(headX + DX[dir]), y = static_cast<uint16_t>(headY + DY[dir]);
+            if (isCellBlocked(x, y)) continue;
+            if (firstFree == 0xFF) firstFree = dir;
+            if (!careful || tailReachable(x, y, _foodExists && x == _foodX && y == _foodY))
             {
                 _direction = dir;
                 return;
             }
+        }
+        if (firstFree != 0xFF)
+        {
+            _direction = firstFree;
+            return;
         }
         // All neighbours blocked: keep direction — moveSnake() will detect the
         // collision and restart the game.
@@ -254,6 +309,7 @@ class Snake2DEffect : public Effect
         }
 
         bool ate = (_foodExists && static_cast<uint16_t>(nx) == _foodX && static_cast<uint16_t>(ny) == _foodY);
+        _stepsSinceFood = ate ? 0 : _stepsSinceFood + 1;
 
         if (ate)
         {
@@ -354,8 +410,8 @@ class Snake2DEffect : public Effect
     const char* getDescription(const char* lang = nullptr) override
     {
         return EFFECT_DESC_DE_EN(
-            "Klassisches Snake auf einer 2D LED-Matrix. Die Schlange frisst zufälliges Futter und wächst.",
-            "Classic snake on a 2D LED matrix. The snake eats random food and grows.");
+            "Klassisches Snake auf einer 2D LED-Matrix. Die Schlange frisst zufälliges Futter, wächst und wird dabei schneller (halb voll: doppelt so schnell); sie weicht ihrer eigenen Falle aus.",
+            "Classic snake on a 2D LED matrix. The snake eats random food, grows and gets faster (half full: twice as fast); it avoids trapping itself.");
     }
 
     uint8_t getCapabilities() const override { return DIM_2D; }
@@ -519,7 +575,9 @@ class Snake2DEffect : public Effect
 
         _lastUpdate += deltaTime;
         const auto& cfg = segment->getConfig();
-        uint16_t stepMs = static_cast<uint16_t>(mapLinear(cfg.speed, 1, 255, 520, 50));
+        uint32_t stepMs = mapLinear(cfg.speed, 1, 255, 260, 25); // default 64: about 200 ms per cell
+        const size_t cells = _grid.cells();
+        stepMs -= stepMs * (_snakeLength < cells / 2 ? _snakeLength : cells / 2) / cells; // up to twice as fast at half full
         if (stepMs == 0) stepMs = 1;
 
         // At most 4 moves per frame: a large board after a long frame does not stall the loop
